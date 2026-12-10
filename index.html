@@ -97,7 +97,6 @@
   #lobby::after { display: none; }
   .title .p, .title .c { display: none; }
   .title.tear .w { clip-path: none; }
-  .title .w { text-shadow: 0 .4vh 3vh rgba(0,0,0,.55); }
   .prompt { font: 600 2vh 'Public Sans', sans-serif; letter-spacing: .35em; color: var(--pink); }
   .prompt::before { content: ""; display: inline-block; width: .5vh; height: 2.2vh; background: var(--pink); margin-right: 1.2vh; vertical-align: -.35vh; }
   .sub { top: 33vh; font: 500 3vh 'Public Sans', sans-serif; letter-spacing: .02em; text-transform: none; color: rgba(236,232,241,.8); }
@@ -118,12 +117,41 @@
   #bubble .n { font-weight: 700; }
   #end .line { font: 500 3vh 'Public Sans', sans-serif; color: rgba(236,232,241,.8); }
   .credit { font-family: 'Public Sans', sans-serif; }
+
+  /* ---- style variants on test (?theme=glow|duo|ribbon|glass) ---- */
+  /* glow: soft breathing pink/cyan light, neon accent line under the title */
+  body.t-glow #pv-shade::after, body.t-glow #lobby::before { content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
+    background: radial-gradient(45vw 50vh at 78% 82%, rgba(253,0,79,.30), transparent 70%), radial-gradient(40vw 40vh at 12% 8%, rgba(0,229,255,.13), transparent 70%);
+    animation: breathe 7s ease-in-out infinite alternate; }
+  @keyframes breathe { from { opacity: .65; } to { opacity: 1; } }
+  body.t-glow .title::after { content: ""; display: block; width: 14vh; height: .5vh; margin-top: 1.6vh; border-radius: .3vh;
+    background: linear-gradient(90deg, var(--pink), var(--cyan)); box-shadow: 0 0 2vh rgba(253,0,79,.8); }
+  body.t-glow #pv-buttons .play { box-shadow: 0 0 3vh rgba(253,0,79,.45); }
+  body.t-glow #pv-row .card.on { box-shadow: 0 0 0 .35vh var(--pink), 0 0 5vh rgba(253,0,79,.7); }
+  /* duo: the movie still in Capri's colors (pink and ink duotone), crisp white type */
+  body.t-duo #pv-hero { filter: grayscale(1) contrast(1.2) brightness(.95); }
+  body.t-duo #pv-hero.soft { filter: grayscale(1) blur(3.5vh); }
+  body.t-duo #pv-shade::before { content: ""; position: absolute; inset: 0; mix-blend-mode: color;
+    background: linear-gradient(120deg, #3a0a5a 0%, #fd004f 70%, #ff7a3d 100%); opacity: .9; }
+  body.t-duo #pv-kicker, body.t-duo #pv-meta .pick { color: #fff; }
+  body.t-duo #pv-buttons .play { background: var(--pink); color: #fff; }
+  /* ribbon: her teleport strands drift slowly behind everything */
+  #strands { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+  body.t-ribbon #strands { display: block; }
+  body.t-ribbon #strands { z-index: 1; } body.t-ribbon #pv-info, body.t-ribbon #pv-row { z-index: 2; } body.t-ribbon #her, body.t-ribbon #bubble { z-index: 3; }
+  /* glass: frosted panel for the info, the movie still shows brighter around it */
+  body.t-glass #pv-shade { background: linear-gradient(0deg, #0b0914 0%, rgba(11,9,20,.6) 22%, rgba(11,9,20,0) 45%),
+    linear-gradient(90deg, rgba(11,9,20,.55) 0%, rgba(11,9,20,0) 60%); }
+  body.t-glass #pv-info { top: 9vh; padding: 3.6vh 4vh; background: rgba(20,16,28,.72); border-radius: 2.2vh;
+    border: .15vh solid rgba(255,255,255,.12);
+    box-shadow: 0 2vh 6vh rgba(0,0,0,.45); }
 </style>
 </head>
 <body class="lobby">
 <cast-media-player></cast-media-player>
 
 <div id="lobby">
+  <canvas id="strands"></canvas>
   <div id="backdrop"></div>
   <div class="prompt"><span id="cmd">TONIGHT ON POCKET CINEMA</span></div>
   <div class="title" id="title"><span class="p"></span><span class="c"></span><span class="w"></span></div>
@@ -209,13 +237,28 @@ requestAnimationFrame(tick);
    or puts her back in her standing corner. The bubble follows her. */
 function placeHer() {
   const bubble = document.getElementById('bubble');
-  const card = document.querySelector('#pv-row .card.on');
+  const cards = [...document.querySelectorAll('#pv-row .card')];
+  const card = cards[perch.i] || document.querySelector('#pv-row .card.on');
   if (!sitting || !card) { herEl.removeAttribute('style'); bubble.removeAttribute('style'); if (sitting) herEl.style.opacity = 0; return; }
   const r = card.getBoundingClientRect();
-  const S = innerHeight * 0.3, x = r.left + r.width * 0.5 - 0.4 * S, y = r.top - 0.743 * S;
+  const S = innerHeight * 0.3, x = r.left + r.width * perch.seat - 0.4 * S, y = r.top - 0.743 * S;
   Object.assign(herEl.style, { opacity: '', right: 'auto', bottom: 'auto', left: x + 'px', top: y + 'px', width: S + 'px', height: S + 'px' });
   Object.assign(bubble.style, { right: (innerWidth - x - S * 0.12) + 'px', bottom: 'auto', top: (y + S * 0.12) + 'px', maxWidth: '24vw' });
 }
+/* Which card's top edge she sits on, and where along it. Every 25-35 s she glitches over to another card's edge. */
+let perch = { i: -1, seat: 0.5 };
+function perchOnCurrent() {
+  const cards = [...document.querySelectorAll('#pv-row .card')];
+  perch = { i: cards.findIndex(c => c.classList.contains('on')), seat: 0.5 };
+}
+setInterval(() => {
+  if (!sitting || her.clip !== 'perch') return;
+  const cards = document.querySelectorAll('#pv-row .card');
+  const seat = 0.3 + Math.random() * 0.4;
+  if (cards.length < 2) { if (Math.random() < 0.5) return; perch = { i: perch.i, seat }; }
+  else { let i; do { i = Math.floor(Math.random() * cards.length); } while (i === perch.i); perch = { i, seat }; }
+  warp(); play('perchArrive', true); placeHer();
+}, 30000);
 function warp() { herEl.classList.remove('warp'); void herEl.offsetWidth; herEl.classList.add('warp'); }
 function sit(on) {
   if (sitting === on) return false;
@@ -321,6 +364,7 @@ function handle(m) {
     hero.classList.add('soft');                 // blurred poster until the movie still arrives
     hero.style.backgroundImage = cur && cur.thumb ? `url("${cur.thumb}")` : 'none';
     parts = {};
+    perchOnCurrent();
     if (!sit(true)) { warp(); play('perchGlitch', true); }   // already sitting: glitch over to the new movie
     placeHer(); setTimeout(placeHer, 400);
     titleTear(pt);
@@ -337,6 +381,31 @@ function handle(m) {
   } else if (m.type === 'say' && m.text) say(m.text);
   else if (m.type === 'end') showEnd();
   else if (m.type === 'react') play('grin', true);
+}
+
+// ---------- style variants (testing) and the drifting strands ----------
+const theme = new URLSearchParams(location.search).get('theme');
+if (theme) document.body.classList.add('t-' + theme);
+if (theme === 'ribbon') {
+  // slow, thin strands in her colors, like her teleport ribbons stretched out
+  const cv = document.getElementById('strands'), g = cv.getContext('2d');
+  const strands = [['#FD004F', .55, 0], ['#FD004F', .35, 1.7], ['#01F76D', .35, 3.1], ['#00E5FF', .25, 4.4], ['#FD004F', .2, 5.6]];
+  const draw = t => {
+    const w = cv.width = innerWidth, h = cv.height = innerHeight;
+    g.clearRect(0, 0, w, h);
+    strands.forEach(([c, a, ph], k) => {
+      g.beginPath();
+      for (let x = -20; x <= w + 20; x += 12) {
+        const u = x / w, y = h * (0.62 + 0.1 * k / strands.length) + Math.sin(u * 5.5 + t * 0.00018 + ph) * h * 0.07
+          + Math.sin(u * 13 - t * 0.00031 + ph * 2) * h * 0.018 - u * h * 0.28;
+        x < 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+      }
+      g.strokeStyle = c; g.globalAlpha = a; g.lineWidth = Math.max(1.5, h * 0.0022);
+      g.shadowColor = c; g.shadowBlur = h * 0.012; g.stroke();
+    });
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
 }
 
 // ---------- Cast receiver ----------
