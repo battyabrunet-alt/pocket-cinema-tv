@@ -35,6 +35,8 @@
   .title.tear .w { clip-path: polygon(0 0, 100% 0, 100% 40%, 0 40%, 0 52%, 100% 52%, 100% 100%, 0 100%); }
   .sub { position: absolute; left: 6vw; top: 52vh; font-size: 3.6vh; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
   .sub em { color: var(--pink); font-style: normal; }
+  .blurb { position: absolute; left: 6vw; top: 59vh; max-width: 46vw; font-size: 2.7vh; line-height: 1.45; color: rgba(236,232,241,.78);
+    font-family: 'Share Tech Mono', monospace; }
   .hazard { position: absolute; left: 0; right: 0; bottom: 0; height: 2.2vh; background: repeating-linear-gradient(-45deg, #F5E000 0 2vh, #0B0914 2vh 4vh); opacity: .85; }
   .brand { position: absolute; right: 4vw; top: 6vh; font: 800 4vh 'Big Shoulders', sans-serif; letter-spacing: .04em; color: var(--text); }
   .brand i { color: var(--pink); font-style: normal; }
@@ -48,7 +50,7 @@
   #bubble.off { opacity: 0; }
   #bubble .n { color: var(--pink); }
   #end { position: absolute; inset: 0; display: none; }
-  #lobby.ending .title, #lobby.ending .sub { display: none; }
+  #lobby.ending .title, #lobby.ending .sub, #lobby.ending .blurb { display: none; }
   #lobby.ending #end { display: block; }
   #end .big { position: absolute; left: 6vw; top: 26vh; font: 800 20vh/0.9 'Big Shoulders', sans-serif; color: var(--pink); }
   #end .line { position: absolute; left: 6vw; top: 50vh; font-size: 3.4vh; color: var(--green); }
@@ -62,6 +64,7 @@
   <div class="prompt">&gt; <span id="cmd">pocket.exe --waiting</span><b>_</b></div>
   <div class="title" id="title"><span class="p"></span><span class="c"></span><span class="w"></span></div>
   <div class="sub" id="sub">pick a movie on your phone <em>//</em> choom</div>
+  <div class="blurb" id="blurb"></div>
   <div id="end"><div class="big">THE END</div><div class="line">&gt; session closed. gg.</div></div>
   <div class="brand">POCKET<i>//</i>CINEMA</div>
   <div id="her"><div class="sprite"></div></div>
@@ -139,7 +142,7 @@ function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.
 function showEnd() { document.body.classList.add('lobby'); lobby.classList.remove('off'); lobby.classList.add('ending'); play('grin', true); say('gg. that one\'s done.'); }
 
 /* Messages from the phone app on urn:x-cast:app.pocketcinema
-   { type: 'lobby', title, sub, backdrop }   featured movie for the lobby
+   { type: 'lobby', title, sub, blurb, capri, backdrop }   featured movie for the lobby
    { type: 'say', text }                     a line in her bubble
    { type: 'end' }                           the end screen
    { type: 'react' }                         a grin */
@@ -150,6 +153,8 @@ function handle(m) {
     showLobby();
     if (m.title) setTitle(m.title);
     if (m.sub) document.getElementById('sub').textContent = m.sub;
+    document.getElementById('blurb').textContent = m.blurb || '';
+    if (m.capri) setTimeout(() => say(m.capri), 900);
     document.getElementById('backdrop').style.backgroundImage = m.backdrop ? `url("${m.backdrop}")` : 'none';
     document.getElementById('cmd').textContent = m.title ? 'pocket.exe --continue' : 'pocket.exe --waiting';
     play('grin', true); tear();
