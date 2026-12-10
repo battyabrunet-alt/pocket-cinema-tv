@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket Cinema TV</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Google Cast receiver (CAF). Plays the movies the Pocket Cinema phone app sends and shows an animated lobby with Capri. -->
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+  @font-face { font-family: 'Big Shoulders'; src: url('fonts/big_shoulders.ttf'); font-weight: 100 900; }
+  @font-face { font-family: 'Share Tech Mono'; src: url('fonts/share_tech_mono.ttf'); }
+  :root { --ink: #0B0914; --ink1: #120E19; --text: #ECE8F1; --muted: #A49CB0; --pink: #FD004F; --green: #01F76D; --cyan: #00E5FF; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--ink); color: var(--text); }
+  cast-media-player {
+    --theme-hue: 340; --progress-color: #FD004F; --background-color: #0B0914; --font-family: 'Share Tech Mono', monospace;
+    --splash-image: none; --logo-image: none; --watermark-image: none;
+    position: absolute; inset: 0;
+  }
+  #lobby { position: absolute; inset: 0; transition: opacity .5s; font-family: 'Share Tech Mono', monospace; }
+  #lobby.off { opacity: 0; pointer-events: none; }
+  #backdrop { position: absolute; inset: 0; background: center / cover no-repeat; opacity: .28; filter: saturate(.7); }
+  #lobby::after { /* scanlines */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 2px, transparent 2px 6px);
+  }
+  .prompt { position: absolute; left: 6vw; top: 9vh; font-size: 3.2vh; color: var(--green); }
+  .prompt b { animation: caret 1s steps(1) infinite; font-weight: normal; }
+  @keyframes caret { 50% { opacity: 0; } }
+  .title { position: absolute; left: 6vw; top: 15vh; font: 800 15vh/0.9 'Big Shoulders', 'Arial Narrow', sans-serif; text-transform: uppercase; max-width: 58vw; }
+  .title span { position: absolute; left: 0; top: 0; }
+  .title .p { color: var(--pink); transform: translateX(-.5vh); opacity: .85; }
+  .title .c { color: var(--cyan); transform: translate(.5vh, .15vh); opacity: .85; }
+  .title .w { position: relative; color: var(--text); }
+  .title.tear .w { clip-path: polygon(0 0, 100% 0, 100% 40%, 0 40%, 0 52%, 100% 52%, 100% 100%, 0 100%); }
+  .sub { position: absolute; left: 6vw; top: 52vh; font-size: 3.6vh; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .sub em { color: var(--pink); font-style: normal; }
+  .hazard { position: absolute; left: 0; right: 0; bottom: 0; height: 2.2vh; background: repeating-linear-gradient(-45deg, #F5E000 0 2vh, #0B0914 2vh 4vh); opacity: .85; }
+  .brand { position: absolute; right: 4vw; top: 6vh; font: 800 4vh 'Big Shoulders', sans-serif; letter-spacing: .04em; color: var(--text); }
+  .brand i { color: var(--pink); font-style: normal; }
+  .credit { position: absolute; left: 6vw; bottom: 4vh; font-size: 1.6vh; color: rgba(164,156,176,.45); }
+  /* Capri: a square box; each clip sits in it as on her own site (fit fractions) */
+  #her { position: absolute; width: 62vh; height: 62vh; right: 8vw; bottom: 3.5vh; }
+  #her .sprite { position: absolute; left: 15.3%; top: -5.5%; width: 69.4%; height: 111%; background-repeat: no-repeat; image-rendering: auto; }
+  #bubble { position: absolute; right: calc(8vw + 46vh); bottom: 52vh; max-width: 34vw; padding: 1.2vh 1.8vh; background: var(--ink1);
+    border: .25vh solid var(--cyan); clip-path: polygon(1vh 0, calc(100% - 1vh) 0, 100% 1vh, 100% calc(100% - 1vh), calc(100% - 1vh) 100%, 1vh 100%, 0 calc(100% - 1vh), 0 1vh);
+    font-size: 2.6vh; transition: opacity .3s; }
+  #bubble.off { opacity: 0; }
+  #bubble .n { color: var(--pink); }
+  #end { position: absolute; inset: 0; display: none; }
+  #lobby.ending .title, #lobby.ending .sub { display: none; }
+  #lobby.ending #end { display: block; }
+  #end .big { position: absolute; left: 6vw; top: 26vh; font: 800 20vh/0.9 'Big Shoulders', sans-serif; color: var(--pink); }
+  #end .line { position: absolute; left: 6vw; top: 50vh; font-size: 3.4vh; color: var(--green); }
+</style>
+</head>
+<body>
+<cast-media-player></cast-media-player>
+
+<div id="lobby">
+  <div id="backdrop"></div>
+  <div class="prompt">&gt; <span id="cmd">pocket.exe --waiting</span><b>_</b></div>
+  <div class="title" id="title"><span class="p"></span><span class="c"></span><span class="w"></span></div>
+  <div class="sub" id="sub">pick a movie on your phone <em>//</em> choom</div>
+  <div id="end"><div class="big">THE END</div><div class="line">&gt; session closed. gg.</div></div>
+  <div class="brand">POCKET<i>//</i>CINEMA</div>
+  <div id="her"><div class="sprite"></div></div>
+  <div id="bubble" class="off"><span class="n">CAPRI:</span> <span id="say"></span></div>
+  <div class="credit">Capri by Lachy · github.com/lachydotmcg/capri-desktop · PolyForm Noncommercial · personal use</div>
+  <div class="hazard"></div>
+</div>
+
+<script>
+'use strict';
+// ---------- Capri: sprite clips (frame counts / fps from her project's clip table) ----------
+const CLIPS = {
+  idle: { src: 'sprites/idle.webp', n: 16, fps: 8 },
+  blink: { src: 'sprites/blink.webp', n: 4, fps: 8 },
+  blinkGlitch: { src: 'sprites/blink_glitch.webp', n: 4, fps: 8 },
+  glitch: { src: 'sprites/glitch.webp', n: 10, fps: 15 },
+  grin: { src: 'sprites/grin.webp', n: 16, fps: 8 },
+};
+Object.values(CLIPS).forEach(c => { const i = new Image(); i.src = c.src; });
+const sprite = document.querySelector('#her .sprite');
+let her = { clip: 'grin', from: performance.now(), once: true, round: -1, blink: null };
+let nextGlitch = performance.now() + 12000 + Math.random() * 12000;
+let shown = '';
+
+function play(name, once) { her = { clip: name, from: performance.now(), once, round: -1, blink: null }; }
+
+function tick(now) {
+  const c = CLIPS[her.clip];
+  let index = Math.floor((now - her.from) / 1000 * c.fps);
+  if (her.once && index >= c.n) { play('idle', false); index = 0; }
+  const clip = CLIPS[her.clip];
+  if (!her.once) {
+    const round = Math.floor(index / clip.n);
+    if (round !== her.round) {   // a new loop: maybe a blink (or a glitchy one), as on her site
+      her.round = round;
+      const roll = Math.random();
+      her.blink = her.clip === 'idle' ? (roll < 0.1 ? 'blinkGlitch' : roll < 0.55 ? 'blink' : null) : null;
+    }
+  }
+  let name = her.clip, cell = index % clip.n;
+  if (name === 'idle' && her.blink && cell >= 9 && cell < 13) { name = her.blink; cell -= 9; }
+  const strip = CLIPS[name], key = name + ':' + cell;
+  if (key !== shown) {
+    shown = key;
+    sprite.style.backgroundImage = `url("${strip.src}")`;
+    sprite.style.backgroundSize = `${strip.n * 100}% 100%`;
+    sprite.style.backgroundPosition = `${strip.n > 1 ? cell / (strip.n - 1) * 100 : 0}% 0`;
+  }
+  if (now >= nextGlitch && her.clip === 'idle') { nextGlitch = now + 12000 + Math.random() * 12000; play('glitch', true); tear(); }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// ---------- Lobby text ----------
+const titleEl = document.getElementById('title');
+function setTitle(text) { titleEl.querySelectorAll('span').forEach(s => s.textContent = text); }
+function tear() { titleEl.classList.add('tear'); setTimeout(() => titleEl.classList.remove('tear'), 160); }
+setTitle('Movie night');
+
+let sayTimer = 0;
+function say(text) {
+  document.getElementById('say').textContent = text;
+  const b = document.getElementById('bubble');
+  b.classList.remove('off');
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => b.classList.add('off'), 6000);
+}
+const idleLines = ['pick one, choom.', 'popcorn\'s on you.', 'i\'d go with the long one.', 'phones down when it starts, ok?', 'still waiting...'];
+setInterval(() => { if (!document.getElementById('lobby').classList.contains('off')) say(idleLines[Math.floor(Math.random() * idleLines.length)]); }, 25000);
+setTimeout(() => say('yo choom. movie night?'), 1200);
+
+const lobby = document.getElementById('lobby');
+function showLobby() { lobby.classList.remove('off', 'ending'); document.getElementById('cmd').textContent = 'pocket.exe --waiting'; }
+function hideLobby() { lobby.classList.add('off'); }
+function showEnd() { lobby.classList.remove('off'); lobby.classList.add('ending'); play('grin', true); say('gg. that one\'s done.'); }
+
+/* Messages from the phone app on urn:x-cast:app.pocketcinema
+   { type: 'lobby', title, sub, backdrop }   featured movie for the lobby
+   { type: 'say', text }                     a line in her bubble
+   { type: 'end' }                           the end screen
+   { type: 'react' }                         a grin */
+function handle(m) {
+  if (typeof m === 'string') { try { m = JSON.parse(m); } catch { return; } }
+  if (!m || !m.type) return;
+  if (m.type === 'lobby') {
+    showLobby();
+    if (m.title) setTitle(m.title);
+    if (m.sub) document.getElementById('sub').textContent = m.sub;
+    document.getElementById('backdrop').style.backgroundImage = m.backdrop ? `url("${m.backdrop}")` : 'none';
+    document.getElementById('cmd').textContent = m.title ? 'pocket.exe --continue' : 'pocket.exe --waiting';
+    play('grin', true); tear();
+  } else if (m.type === 'say' && m.text) say(m.text);
+  else if (m.type === 'end') showEnd();
+  else if (m.type === 'react') play('grin', true);
+}
+
+// ---------- Cast receiver ----------
+const preview = new URLSearchParams(location.search).has('preview');
+if (!preview && window.cast && cast.framework) {
+  const context = cast.framework.CastReceiverContext.getInstance();
+  const player = context.getPlayerManager();
+  const E = cast.framework.events.EventType;
+  context.addCustomMessageListener('urn:x-cast:app.pocketcinema', e => handle(e.data));
+  player.addEventListener(E.PLAYER_LOAD_COMPLETE, hideLobby);
+  player.addEventListener(E.PLAYING, hideLobby);
+  player.addEventListener(E.MEDIA_FINISHED, showEnd);
+  player.addEventListener(E.ABORT, showLobby);
+  player.addEventListener(E.ERROR, () => { showLobby(); play('glitch', true); say('ugh. the TV couldn\'t play that one.'); });
+  const options = new cast.framework.CastReceiverOptions();
+  options.disableIdleTimeout = true;
+  options.maxInactivity = 3600;
+  context.start(options);
+}
+</script>
+</body>
+</html>
