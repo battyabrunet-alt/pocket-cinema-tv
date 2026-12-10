@@ -144,6 +144,14 @@
   #lobby.sleeping #night { display: block; }
   #lobby.sleeping { background: #06050A; }
   #lobby.sleeping #her { opacity: .55; filter: saturate(.6); }
+  /* during the movie she peeks in from the bottom corner, says one thing, and ducks out */
+  #peek { position: absolute; right: 3vw; bottom: 0; width: 30vh; height: 30vh; z-index: 15; pointer-events: none;
+    transform: translateY(0); transition: transform .7s cubic-bezier(.2,.9,.3,1.2), opacity .4s; }
+  #peek.off { transform: translateY(78%); opacity: 0; transition: transform .6s ease-in, opacity .6s .2s; }
+  #peek .sprite { position: absolute; background-repeat: no-repeat; }
+  #peek .b { position: absolute; right: 24vh; top: 4vh; width: max-content; max-width: 30vw; padding: 1.1vh 1.7vh; border-radius: 1.2vh;
+    background: rgba(18,14,25,.9); border: .2vh solid var(--cyan); font: 500 2.3vh/1.4 'Public Sans', sans-serif; color: var(--text); }
+  #peek .b .n { color: var(--pink); font-weight: 700; }
   #night .k { font: 600 2vh 'Public Sans', sans-serif; letter-spacing: .35em; color: var(--pink); }
   #night .t { font: 800 14vh/1 'Big Shoulders', sans-serif; margin: 1vh 0 2.5vh; }
   #night .l { font: 500 3vh 'Public Sans', sans-serif; color: rgba(236,232,241,.8); }
@@ -183,6 +191,8 @@
   <div id="bubble" class="off"><span class="n">CAPRI:</span> <span id="say"></span></div>
   <div class="credit">Capri by Lachy · github.com/lachydotmcg/capri-desktop · PolyForm Noncommercial · personal use</div>
 </div>
+
+<div id="peek" class="off"><div class="sprite"></div><div class="b"><span class="n">CAPRI:</span> <span class="t"></span></div></div>
 
 <script>
 'use strict';
@@ -407,6 +417,49 @@ function showPause() {
   setTimeout(() => { if (lobby.classList.contains('pausing')) say(lines[Math.floor(Math.random() * lines.length)]); }, 700);
 }
 
+/* ---------- During the movie: she peeks in, rarely ----------
+   Only late at night, at most twice per movie, 50+ min apart, never in the first 10 or the last 8 minutes. */
+const peekEl = document.getElementById('peek'), peekSprite = peekEl.querySelector('.sprite');
+let peekAnim = 0, peekHide = 0, peekState = { n: 0, last: 0, loadedAt: Date.now() };
+function peek(text) {
+  peekEl.querySelector('.t').textContent = text;
+  const [l, t, w, h] = FIT.stand;
+  Object.assign(peekSprite.style, { left: l * 100 + '%', top: t * 100 + '%', width: w * 100 + '%', height: h * 100 + '%' });
+  let f = 0, clip = CLIPS.grin;
+  const frame = () => {
+    if (clip === CLIPS.grin && f >= clip.n) { clip = CLIPS.idle; f = 0; }
+    Object.assign(peekSprite.style, { backgroundImage: `url("${clip.src}")`, backgroundSize: `${clip.n * 100}% 100%`,
+      backgroundPosition: `${(f % clip.n) / (clip.n - 1) * 100}% 0%` });
+    f++;
+  };
+  clearInterval(peekAnim); clearTimeout(peekHide);
+  frame(); peekAnim = setInterval(frame, 125);
+  peekEl.classList.remove('off');
+  peekHide = setTimeout(() => { peekEl.classList.add('off'); setTimeout(() => clearInterval(peekAnim), 800); }, Math.max(6500, readMs(text)));
+}
+/* What she says about the hour (or null if it isn't late). d: the time now, leftSec: what's left of the movie. */
+function lateLine(d, leftSec) {
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const h = d.getHours(), end = d.getTime() + leftSec * 1000, endsLate = new Date(end).getHours() < 5 && leftSec > 1200;
+  if (h === 23 || (h >= 22 && endsLate))
+    return pick(["isn't it a bit late now?", `it's ${hhmm(d)}. one more, then bed?`, endsLate ? `this ends at ${hhmm(end)}. isn't that a bit late?` : "school night? just asking."]);
+  if (h === 0) return pick(["past midnight, choom. still going?", "isn't it a bit late now?", `it's ${hhmm(d)}. tomorrow-you says hi.`]);
+  if (h >= 1 && h < 5) return pick([`it's ${hhmm(d)}. isn't it a bit late now?`, "the witching hour. bold.", `${hhmm(d)}. i won't tell anyone.`]);
+  return null;
+}
+function peekCheck() {
+  if (!castPlayer || document.body.classList.contains('lobby')) return;
+  if (!lobby.classList.contains('off')) return;               // lobby / pause screen is up
+  const dur = castPlayer.getDurationSec(), at = castPlayer.getCurrentTimeSec(), now = Date.now();
+  if (!(dur > 0) || dur - at < 480 || now - peekState.loadedAt < 600000) return;
+  if (peekState.n >= 2 || now - peekState.last < 3000000) return;
+  const line = lateLine(new Date(now), dur - at);
+  if (!line) return;
+  peekState.n++; peekState.last = now;
+  peek(line);
+}
+setInterval(peekCheck, 60000);
+
 /* Messages from the phone app on urn:x-cast:app.pocketcinema
    { type: 'lobby', title, sub, blurb, capri, backdrop }   featured movie for the lobby
    { type: 'preview', id, title, year, dur, badges, capriPick, blurb, lines, starring, director, tags, when, resume, row: [{ id, thumb }] }
@@ -490,10 +543,10 @@ if (!preview && window.cast && cast.framework) {
   const player = context.getPlayerManager();
   const E = cast.framework.events.EventType;
   context.addCustomMessageListener('urn:x-cast:app.pocketcinema', e => handle(e.data));
-  player.addEventListener(E.PLAYER_LOAD_COMPLETE, hideLobby);
+  player.addEventListener(E.PLAYER_LOAD_COMPLETE, () => { hideLobby(); peekState = { n: 0, last: 0, loadedAt: Date.now() }; });
   player.addEventListener(E.PLAYING, hideLobby);
   castPlayer = player;
-  player.addEventListener(E.PAUSE, showPause);
+  player.addEventListener(E.PAUSE, () => { peekEl.classList.add('off'); showPause(); });
   player.addEventListener(E.PLAY, hideLobby);
   player.addEventListener(E.MEDIA_FINISHED, () => showEnd());
   player.addEventListener(E.ABORT, showLobby);
