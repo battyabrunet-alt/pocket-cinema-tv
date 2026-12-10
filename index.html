@@ -16,7 +16,8 @@
     --splash-image: none; --logo-image: none; --watermark-image: none;
     position: absolute; inset: 0;
   }
-  #lobby { position: absolute; inset: 0; transition: opacity .5s; font-family: 'Share Tech Mono', monospace; }
+  body.lobby cast-media-player { visibility: hidden; }
+  #lobby { position: absolute; inset: 0; z-index: 10; transition: opacity .5s; font-family: 'Share Tech Mono', monospace; }
   #lobby.off { opacity: 0; pointer-events: none; }
   #backdrop { position: absolute; inset: 0; background: center / cover no-repeat; opacity: .28; filter: saturate(.7); }
   #lobby::after { /* scanlines */
@@ -53,7 +54,7 @@
   #end .line { position: absolute; left: 6vw; top: 50vh; font-size: 3.4vh; color: var(--green); }
 </style>
 </head>
-<body>
+<body class="lobby">
 <cast-media-player></cast-media-player>
 
 <div id="lobby">
@@ -133,9 +134,9 @@ setInterval(() => { if (!document.getElementById('lobby').classList.contains('of
 setTimeout(() => say('yo choom. movie night?'), 1200);
 
 const lobby = document.getElementById('lobby');
-function showLobby() { lobby.classList.remove('off', 'ending'); document.getElementById('cmd').textContent = 'pocket.exe --waiting'; }
-function hideLobby() { lobby.classList.add('off'); }
-function showEnd() { lobby.classList.remove('off'); lobby.classList.add('ending'); play('grin', true); say('gg. that one\'s done.'); }
+function showLobby() { document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending'); document.getElementById('cmd').textContent = 'pocket.exe --waiting'; }
+function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.add('off'); }
+function showEnd() { document.body.classList.add('lobby'); lobby.classList.remove('off'); lobby.classList.add('ending'); play('grin', true); say('gg. that one\'s done.'); }
 
 /* Messages from the phone app on urn:x-cast:app.pocketcinema
    { type: 'lobby', title, sub, backdrop }   featured movie for the lobby
