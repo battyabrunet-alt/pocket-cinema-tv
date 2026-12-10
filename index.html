@@ -138,6 +138,18 @@
   #pausebar .l { font: 500 3vh 'Public Sans', sans-serif; color: rgba(236,232,241,.9); }
   #pausebar .bar { width: 40vw; height: .7vh; border-radius: .35vh; background: rgba(255,255,255,.2); margin-top: 2vh; overflow: hidden; }
   #pausebar .bar i { display: block; height: 100%; background: var(--pink); }
+  /* sleep timer: goodnight, everything else dimmed away, she dozes in her corner */
+  #night { display: none; position: absolute; left: 6vw; top: 30vh; }
+  #lobby.sleeping > :not(#her):not(#bubble):not(#night):not(.brand) { display: none; }
+  #lobby.sleeping #night { display: block; }
+  #lobby.sleeping { background: #06050A; }
+  #lobby.sleeping #her { opacity: .55; filter: saturate(.6); }
+  #night .k { font: 600 2vh 'Public Sans', sans-serif; letter-spacing: .35em; color: var(--pink); }
+  #night .t { font: 800 14vh/1 'Big Shoulders', sans-serif; margin: 1vh 0 2.5vh; }
+  #night .l { font: 500 3vh 'Public Sans', sans-serif; color: rgba(236,232,241,.8); }
+  #night .s { font: 500 2.4vh 'Public Sans', sans-serif; color: var(--muted); margin-top: 1.2vh; }
+  #night .z { position: absolute; left: 70vw; top: -6vh; white-space: nowrap; font: 800 9vh 'Big Shoulders', sans-serif; color: var(--cyan); animation: zz 3s ease-in-out infinite; }
+  @keyframes zz { 0%,100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2vh); } }
 </style>
 </head>
 <body class="lobby">
@@ -164,6 +176,7 @@
   </div>
   <div id="end"><div class="big">THE END</div><div class="line">Thanks for watching.</div>
     <div id="end-next"><div class="poster"></div><div><div class="k">UP NEXT &middot; CAPRI'S PICK</div><div class="t"></div><div class="w"></div></div></div></div>
+  <div id="night"><div class="k">SLEEP TIMER</div><div class="t">GOODNIGHT</div><div class="l" id="night-l"></div><div class="s" id="night-s"></div><div class="z">z z z</div></div>
   <div id="pausebar"><div class="k">PAUSED</div><div class="t" id="pause-title"></div><div class="l" id="pause-left"></div><div class="bar"><i id="pause-bar"></i></div></div>
   <div class="brand">POCKET<i>//</i>CINEMA</div>
   <div id="her"><div class="sprite"></div></div>
@@ -289,12 +302,30 @@ setTitle('Movie night');
 
 const lobby = document.getElementById('lobby');
 let sayTimer = 0;
-function say(text) {
+/* Lines stay up long enough to read from the couch; a new one waits until the current one was readable. */
+const readMs = t => Math.min(13000, Math.max(5500, 3000 + 85 * t.length));
+const minMs = t => Math.min(7500, Math.max(3200, 1800 + 60 * t.length));
+let shownAt = 0, shownMin = 0, sayQueue = [], queueTimer = 0;
+function showLine(text) {
   document.getElementById('say').textContent = text;
   const b = document.getElementById('bubble');
   b.classList.remove('off');
+  shownAt = Date.now(); shownMin = minMs(text);
   clearTimeout(sayTimer);
-  sayTimer = setTimeout(() => b.classList.add('off'), sitting ? 6500 : 6000);
+  sayTimer = setTimeout(() => b.classList.add('off'), readMs(text));
+}
+function nextLine() {
+  const t = sayQueue.shift(); if (!t) return;
+  showLine(t);
+  if (sayQueue.length) queueTimer = setTimeout(nextLine, shownMin);
+}
+function say(text) {
+  const showing = !document.getElementById('bubble').classList.contains('off');
+  const wait = shownAt + shownMin - Date.now();
+  if (!showing || (wait <= 0 && !sayQueue.length)) { showLine(text); return; }
+  if (text === document.getElementById('say').textContent || sayQueue.includes(text)) return;
+  sayQueue.push(text); if (sayQueue.length > 2) sayQueue.shift();
+  clearTimeout(queueTimer); queueTimer = setTimeout(nextLine, Math.max(0, wait));
 }
 /* In the preview she talks about the movie: a different short line every ~9 s, never the same twice in a row. */
 let talkTimer = 0, lastLine = '', previewId = '', parts = {}, movieLines = [];
@@ -334,8 +365,8 @@ let lastIdle = '';
 setInterval(() => { if (!lobby.classList.contains('off') && !sitting) { const pool = idleLines.filter(l => l !== lastIdle); lastIdle = pool[Math.floor(Math.random() * pool.length)]; const c = Math.random() < 0.3 && clockLine(); say(c || lastIdle); } }, 45000);
 setTimeout(() => say('yo choom. movie night?'), 1200);
 
-function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing', 'pausing'); document.getElementById('cmd').textContent = 'TONIGHT ON POCKET CINEMA'; }
-function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.add('off'); lobby.classList.remove('previewing', 'pausing'); sitting = false; placeHer(); }
+function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing', 'pausing', 'sleeping'); document.getElementById('cmd').textContent = 'TONIGHT ON POCKET CINEMA'; }
+function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.add('off'); lobby.classList.remove('previewing', 'pausing', 'sleeping'); sitting = false; placeHer(); }
 function showEnd(next) {
   sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'previewing', 'pausing'); lobby.classList.add('ending'); play('grin', true);
   const box = document.getElementById('end-next');
@@ -350,6 +381,14 @@ function showEnd(next) {
     setTimeout(() => say('up next? ' + next.title.toLowerCase() + '. trust me.'), 7000);
   } else say('gg. that one\'s done.');
 }
+function showNight(m) {
+  sit(false); document.body.classList.add('lobby');
+  lobby.classList.remove('off', 'previewing', 'pausing', 'ending'); lobby.classList.add('sleeping');
+  document.getElementById('night-l').textContent = m.title ? `${m.title} \u00B7 ${m.saved ? 'saved at ' + m.saved : 'saved'}. Resume it tomorrow on your phone.` : '';
+  document.getElementById('night-s').textContent = `Stopped at ${hhmm(Date.now())}. The TV can go off now.`;
+  warp(); play('blink', true);
+  say('night, choom. lights out.');
+}
 /* Paused: the movie stays on screen, dimmed; she stands in her corner with time left and when it ends. */
 let castPlayer = null;
 function showPause() {
@@ -362,7 +401,7 @@ function showPause() {
   document.getElementById('pause-left').textContent = hm(left) + ' left \u00B7 ends at ' + hhmm(Date.now() + left * 1000);
   document.getElementById('pause-bar').style.width = (at / dur * 100).toFixed(1) + '%';
   sitting = false; placeHer();
-  lobby.classList.remove('off', 'previewing', 'ending'); lobby.classList.add('pausing');
+  lobby.classList.remove('off', 'previewing', 'ending', 'sleeping'); lobby.classList.add('pausing');
   warp(); play('grin', true);
   const lines = ['pause. snack run?', 'bathroom break, huh.', 'take your time. i\'ll guard the couch.', endsLine(left), ...movieLines].filter(Boolean);
   setTimeout(() => { if (lobby.classList.contains('pausing')) say(lines[Math.floor(Math.random() * lines.length)]); }, 700);
@@ -391,7 +430,7 @@ function handle(m) {
   } else if (m.type === 'preview') {
     previewId = m.id || '';
     document.body.classList.add('lobby');
-    lobby.classList.remove('off', 'ending');
+    lobby.classList.remove('off', 'ending', 'sleeping', 'pausing');
     lobby.classList.add('previewing');
     const pt = document.getElementById('pvtitle');
     setTitle(m.title || '', pt);
@@ -440,6 +479,7 @@ function handle(m) {
     }
   } else if (m.type === 'say' && m.text) say(m.text);
   else if (m.type === 'end') showEnd(m.next);
+  else if (m.type === 'night') showNight(m);
   else if (m.type === 'react') play('grin', true);
 }
 
