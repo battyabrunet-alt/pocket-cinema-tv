@@ -53,6 +53,24 @@
   #lobby.ending .title, #lobby.ending .sub, #lobby.ending .blurb { display: none; }
   #lobby.ending #end { display: block; }
   #end .big { position: absolute; left: 6vw; top: 26vh; font: 800 20vh/0.9 'Big Shoulders', sans-serif; color: var(--pink); }
+  /* movie preview: the movie picked on the phone, with Capri sitting on its poster */
+  #preview { display: none; position: absolute; inset: 0; }
+  #lobby.previewing #preview { display: block; }
+  #lobby.previewing .title:not(#pvtitle), #lobby.previewing .sub, #lobby.previewing .blurb, #lobby.previewing #end { display: none; }
+  #lobby.previewing #backdrop { filter: blur(4vh) saturate(1.2); opacity: .30; transform: scale(1.1); }
+  #pvtitle { max-width: 34vw; }
+  #pv-poster { position: absolute; right: 12vw; bottom: 11vh; height: 58vh; aspect-ratio: 2 / 3; background: #1b1622 center / cover no-repeat;
+    clip-path: polygon(1.6vh 0, 100% 0, 100% calc(100% - 1.6vh), calc(100% - 1.6vh) 100%, 0 100%, 0 1.6vh);
+    box-shadow: inset 0 0 0 .3vh rgba(253,0,79,.8); }
+  #pv-poster::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 .3vh var(--pink); }
+  #pv-meta { position: absolute; left: 6vw; top: 40vh; font-size: 3vh; color: var(--green); letter-spacing: .04em; }
+  #pv-blurb { position: absolute; left: 6vw; top: 49vh; width: 40vw; font-size: 2.8vh; line-height: 1.45; color: rgba(236,232,241,.85); }
+  #pv-tags { position: absolute; left: 6vw; bottom: 19vh; display: flex; gap: 1.2vh; }
+  #pv-tags span { font-size: 2.2vh; color: var(--green); border: .2vh solid rgba(1,247,109,.5); padding: .5vh 1.2vh; }
+  #pv-when { position: absolute; left: 6vw; bottom: 13vh; font-size: 2.6vh; color: #F5E000; }
+  #her.warp { animation: warp .45s steps(2) 1; }
+  @keyframes warp { 0% { opacity: 0; filter: drop-shadow(-1.5vh 0 0 #FD004F) drop-shadow(1.5vh 0 0 #00E5FF); }
+    50% { opacity: 1; filter: drop-shadow(-.8vh 0 0 #FD004F) drop-shadow(.8vh 0 0 #00E5FF); } 100% { filter: none; } }
   #end .line { position: absolute; left: 6vw; top: 50vh; font-size: 3.4vh; color: var(--green); }
 </style>
 </head>
@@ -65,6 +83,14 @@
   <div class="title" id="title"><span class="p"></span><span class="c"></span><span class="w"></span></div>
   <div class="sub" id="sub">pick a movie on your phone <em>//</em> choom</div>
   <div class="blurb" id="blurb"></div>
+  <div id="preview">
+    <div id="pv-poster"></div>
+    <div class="title" id="pvtitle"><span class="p"></span><span class="c"></span><span class="w"></span></div>
+    <div id="pv-meta"></div>
+    <div id="pv-blurb"></div>
+    <div id="pv-tags"></div>
+    <div id="pv-when"></div>
+  </div>
   <div id="end"><div class="big">THE END</div><div class="line">&gt; session closed. gg.</div></div>
   <div class="brand">POCKET<i>//</i>CINEMA</div>
   <div id="her"><div class="sprite"></div></div>
@@ -75,16 +101,23 @@
 
 <script>
 'use strict';
-// ---------- Capri: sprite clips (frame counts / fps from her project's clip table) ----------
+// ---------- Capri: sprite clips (frame counts / fps / fits from her project's clip table) ----------
+const FIT = { stand: [0.153, -0.055, 0.694, 1.11], perch: [0.0573, 0.0938, 0.75, 1.0], square: [0, 0, 1, 1] };
 const CLIPS = {
   idle: { src: 'sprites/idle.webp', n: 16, fps: 8 },
   blink: { src: 'sprites/blink.webp', n: 4, fps: 8 },
   blinkGlitch: { src: 'sprites/blink_glitch.webp', n: 4, fps: 8 },
   glitch: { src: 'sprites/glitch.webp', n: 10, fps: 15 },
   grin: { src: 'sprites/grin.webp', n: 16, fps: 8 },
+  perch: { src: 'sprites/perch.webp', n: 60, fps: 30, cols: 10, fit: 'perch' },
+  perchGlitch: { src: 'sprites/perch_glitch.webp', n: 10, fps: 15, fit: 'perch' },
+  perchArrive: { src: 'sprites/perch_arrive.png', n: 14, fps: 15, fit: 'square' },
 };
 Object.values(CLIPS).forEach(c => { const i = new Image(); i.src = c.src; });
+const herEl = document.getElementById('her');
 const sprite = document.querySelector('#her .sprite');
+let sitting = false;                 // on the preview poster
+const rest = () => sitting ? 'perch' : 'idle';
 let her = { clip: 'grin', from: performance.now(), once: true, round: -1, blink: null };
 let nextGlitch = performance.now() + 12000 + Math.random() * 12000;
 let shown = '';
@@ -92,10 +125,9 @@ let shown = '';
 function play(name, once) { her = { clip: name, from: performance.now(), once, round: -1, blink: null }; }
 
 function tick(now) {
-  const c = CLIPS[her.clip];
-  let index = Math.floor((now - her.from) / 1000 * c.fps);
-  if (her.once && index >= c.n) { play('idle', false); index = 0; }
-  const clip = CLIPS[her.clip];
+  let clip = CLIPS[her.clip];
+  let index = Math.floor((now - her.from) / 1000 * clip.fps);
+  if (her.once && index >= clip.n) { play(rest(), false); index = 0; clip = CLIPS[her.clip]; }
   if (!her.once) {
     const round = Math.floor(index / clip.n);
     if (round !== her.round) {   // a new loop: maybe a blink (or a glitchy one), as on her site
@@ -109,21 +141,49 @@ function tick(now) {
   const strip = CLIPS[name], key = name + ':' + cell;
   if (key !== shown) {
     shown = key;
-    sprite.style.backgroundImage = `url("${strip.src}")`;
-    sprite.style.backgroundSize = `${strip.n * 100}% 100%`;
-    sprite.style.backgroundPosition = `${strip.n > 1 ? cell / (strip.n - 1) * 100 : 0}% 0`;
+    const cols = strip.cols || strip.n, rows = Math.ceil(strip.n / cols);
+    const [l, t, w, h] = FIT[strip.fit || 'stand'];
+    Object.assign(sprite.style, { left: l * 100 + '%', top: t * 100 + '%', width: w * 100 + '%', height: h * 100 + '%',
+      backgroundImage: `url("${strip.src}")`, backgroundSize: `${cols * 100}% ${rows * 100}%`,
+      backgroundPosition: `${cols > 1 ? (cell % cols) / (cols - 1) * 100 : 0}% ${rows > 1 ? Math.floor(cell / cols) / (rows - 1) * 100 : 0}%` });
   }
-  if (now >= nextGlitch && her.clip === 'idle') { nextGlitch = now + 12000 + Math.random() * 12000; play('glitch', true); tear(); }
+  if (now >= nextGlitch && her.clip === rest()) {
+    nextGlitch = now + 12000 + Math.random() * 12000;
+    play(sitting ? 'perchGlitch' : 'glitch', true); tear();
+  }
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
 
+/* Sits her on the top edge of the preview poster (placement from her site: y = edge - 0.743S, x = edge + w*seat - 0.4S),
+   or puts her back in her standing corner. The bubble follows her. */
+function placeHer() {
+  const bubble = document.getElementById('bubble');
+  if (!sitting) { herEl.removeAttribute('style'); bubble.removeAttribute('style'); return; }
+  const r = document.getElementById('pv-poster').getBoundingClientRect();
+  const S = innerHeight * 0.36, x = r.left + r.width * 0.55 - 0.4 * S, y = r.top - 0.743 * S;
+  Object.assign(herEl.style, { right: 'auto', bottom: 'auto', left: x + 'px', top: y + 'px', width: S + 'px', height: S + 'px' });
+  // in the gap between the text column and the poster, level with her
+  Object.assign(bubble.style, { right: (innerWidth - r.left + innerHeight * 0.03) + 'px', bottom: 'auto', top: (y + S * 0.3) + 'px',
+    maxWidth: Math.max(160, r.left - innerWidth * 0.42 - innerHeight * 0.03) + 'px' });
+}
+function warp() { herEl.classList.remove('warp'); void herEl.offsetWidth; herEl.classList.add('warp'); }
+function sit(on) {
+  if (sitting === on) return false;
+  sitting = on; warp(); placeHer();
+  play(on ? 'perchArrive' : 'grin', true);
+  return true;
+}
+addEventListener('resize', placeHer);
+
 // ---------- Lobby text ----------
 const titleEl = document.getElementById('title');
-function setTitle(text) { titleEl.querySelectorAll('span').forEach(s => s.textContent = text); }
-function tear() { titleEl.classList.add('tear'); setTimeout(() => titleEl.classList.remove('tear'), 160); }
+function setTitle(text, el = titleEl) { el.querySelectorAll('span').forEach(s => s.textContent = text); }
+function titleTear(el) { el.classList.add('tear'); setTimeout(() => el.classList.remove('tear'), 160); }
+function tear() { titleTear(sitting ? document.getElementById('pvtitle') : titleEl); }
 setTitle('Movie night');
 
+const lobby = document.getElementById('lobby');
 let sayTimer = 0;
 function say(text) {
   document.getElementById('say').textContent = text;
@@ -133,16 +193,16 @@ function say(text) {
   sayTimer = setTimeout(() => b.classList.add('off'), 6000);
 }
 const idleLines = ['pick one, choom.', 'popcorn\'s on you.', 'i\'d go with the long one.', 'phones down when it starts, ok?', 'still waiting...'];
-setInterval(() => { if (!document.getElementById('lobby').classList.contains('off')) say(idleLines[Math.floor(Math.random() * idleLines.length)]); }, 25000);
+setInterval(() => { if (!lobby.classList.contains('off') && !sitting) say(idleLines[Math.floor(Math.random() * idleLines.length)]); }, 25000);
 setTimeout(() => say('yo choom. movie night?'), 1200);
 
-const lobby = document.getElementById('lobby');
-function showLobby() { document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending'); document.getElementById('cmd').textContent = 'pocket.exe --waiting'; }
-function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.add('off'); }
-function showEnd() { document.body.classList.add('lobby'); lobby.classList.remove('off'); lobby.classList.add('ending'); play('grin', true); say('gg. that one\'s done.'); }
+function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing'); document.getElementById('cmd').textContent = 'pocket.exe --waiting'; }
+function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.add('off'); lobby.classList.remove('previewing'); sitting = false; placeHer(); }
+function showEnd() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'previewing'); lobby.classList.add('ending'); play('grin', true); say('gg. that one\'s done.'); }
 
 /* Messages from the phone app on urn:x-cast:app.pocketcinema
    { type: 'lobby', title, sub, blurb, capri, backdrop }   featured movie for the lobby
+   { type: 'preview', title, meta, blurb, capri, tags, when, poster }   the movie open on the phone; she sits on its poster
    { type: 'say', text }                     a line in her bubble
    { type: 'end' }                           the end screen
    { type: 'react' }                         a grin */
@@ -158,6 +218,24 @@ function handle(m) {
     document.getElementById('backdrop').style.backgroundImage = m.backdrop ? `url("${m.backdrop}")` : 'none';
     document.getElementById('cmd').textContent = m.title ? 'pocket.exe --continue' : 'pocket.exe --waiting';
     play('grin', true); tear();
+  } else if (m.type === 'preview') {
+    document.body.classList.add('lobby');
+    lobby.classList.remove('off', 'ending');
+    lobby.classList.add('previewing');
+    const pt = document.getElementById('pvtitle');
+    setTitle(m.title || '', pt);
+    pt.style.fontSize = (m.title || '').length > 14 ? '8vh' : '9.5vh';
+    document.getElementById('pv-meta').textContent = m.meta || '';
+    document.getElementById('pv-blurb').textContent = m.blurb || '';
+    document.getElementById('pv-tags').replaceChildren(...(m.tags || []).slice(0, 4).map(t => Object.assign(document.createElement('span'), { textContent: '#' + t })));
+    document.getElementById('pv-when').textContent = m.when ? '> watch it ' + m.when.replace(/^watch it /, '') : '';
+    document.getElementById('pv-poster').style.backgroundImage = m.poster ? `url("${m.poster}")` : 'none';
+    document.getElementById('backdrop').style.backgroundImage = m.poster ? `url("${m.poster}")` : 'none';
+    document.getElementById('cmd').textContent = 'pocket.exe --preview';
+    if (!sit(true)) { warp(); play('perchGlitch', true); }   // already sitting: glitch over to the new movie
+    placeHer();
+    titleTear(pt);
+    if (m.capri) setTimeout(() => say(m.capri), 1100);
   } else if (m.type === 'say' && m.text) say(m.text);
   else if (m.type === 'end') showEnd();
   else if (m.type === 'react') play('grin', true);
