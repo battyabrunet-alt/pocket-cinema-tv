@@ -417,10 +417,10 @@ function showPause() {
   setTimeout(() => { if (lobby.classList.contains('pausing')) say(lines[Math.floor(Math.random() * lines.length)]); }, 700);
 }
 
-/* ---------- During the movie: she peeks in, rarely ----------
-   Only late at night, at most twice per movie, 50+ min apart, never in the first 10 or the last 8 minutes. */
+/* ---------- During the movie: she peeks in from the corner, says one thing, ducks out ----------
+   The phone decides when (late at night, binge counter) and sends { type: 'peek', text }. */
 const peekEl = document.getElementById('peek'), peekSprite = peekEl.querySelector('.sprite');
-let peekAnim = 0, peekHide = 0, peekState = { n: 0, last: 0, loadedAt: Date.now() };
+let peekAnim = 0, peekHide = 0;
 function peek(text) {
   peekEl.querySelector('.t').textContent = text;
   const [l, t, w, h] = FIT.stand;
@@ -437,28 +437,6 @@ function peek(text) {
   peekEl.classList.remove('off');
   peekHide = setTimeout(() => { peekEl.classList.add('off'); setTimeout(() => clearInterval(peekAnim), 800); }, Math.max(6500, readMs(text)));
 }
-/* What she says about the hour (or null if it isn't late). d: the time now, leftSec: what's left of the movie. */
-function lateLine(d, leftSec) {
-  const pick = a => a[Math.floor(Math.random() * a.length)];
-  const h = d.getHours(), end = d.getTime() + leftSec * 1000, endsLate = new Date(end).getHours() < 5 && leftSec > 1200;
-  if (h === 23 || (h >= 22 && endsLate))
-    return pick(["isn't it a bit late now?", `it's ${hhmm(d)}. one more, then bed?`, endsLate ? `this ends at ${hhmm(end)}. isn't that a bit late?` : "school night? just asking."]);
-  if (h === 0) return pick(["past midnight, choom. still going?", "isn't it a bit late now?", `it's ${hhmm(d)}. tomorrow-you says hi.`]);
-  if (h >= 1 && h < 5) return pick([`it's ${hhmm(d)}. isn't it a bit late now?`, "the witching hour. bold.", `${hhmm(d)}. i won't tell anyone.`]);
-  return null;
-}
-function peekCheck() {
-  if (!castPlayer || document.body.classList.contains('lobby')) return;
-  if (!lobby.classList.contains('off')) return;               // lobby / pause screen is up
-  const dur = castPlayer.getDurationSec(), at = castPlayer.getCurrentTimeSec(), now = Date.now();
-  if (!(dur > 0) || dur - at < 480 || now - peekState.loadedAt < 600000) return;
-  if (peekState.n >= 2 || now - peekState.last < 3000000) return;
-  const line = lateLine(new Date(now), dur - at);
-  if (!line) return;
-  peekState.n++; peekState.last = now;
-  peek(line);
-}
-setInterval(peekCheck, 60000);
 
 /* Messages from the phone app on urn:x-cast:app.pocketcinema
    { type: 'lobby', title, sub, blurb, capri, backdrop }   featured movie for the lobby
@@ -466,6 +444,7 @@ setInterval(peekCheck, 60000);
                                              the movie open on the phone, streaming-app style; she sits on its card in the row
    { type: 'img', id, i, n, data }           piece i of n of that movie's backdrop (a data: URL)
    { type: 'say', text }                     a line in her bubble
+   { type: 'peek', text }                    during the movie: she peeks in from the corner with it
    { type: 'end' }                           the end screen
    { type: 'react' }                         a grin */
 function handle(m) {
@@ -480,6 +459,8 @@ function handle(m) {
     document.getElementById('backdrop').style.backgroundImage = m.backdrop ? `url("${m.backdrop}")` : 'none';
     document.getElementById('cmd').textContent = m.title ? 'CONTINUE WATCHING' : 'TONIGHT ON POCKET CINEMA';
     play('grin', true); tear();
+  } else if (m.type === 'peek') {
+    if (lobby.classList.contains('off')) peek(m.text || ''); else say(m.text || '');
   } else if (m.type === 'preview') {
     previewId = m.id || '';
     document.body.classList.add('lobby');
@@ -543,7 +524,7 @@ if (!preview && window.cast && cast.framework) {
   const player = context.getPlayerManager();
   const E = cast.framework.events.EventType;
   context.addCustomMessageListener('urn:x-cast:app.pocketcinema', e => handle(e.data));
-  player.addEventListener(E.PLAYER_LOAD_COMPLETE, () => { hideLobby(); peekState = { n: 0, last: 0, loadedAt: Date.now() }; });
+  player.addEventListener(E.PLAYER_LOAD_COMPLETE, hideLobby);
   player.addEventListener(E.PLAYING, hideLobby);
   castPlayer = player;
   player.addEventListener(E.PAUSE, () => { peekEl.classList.add('off'); showPause(); });
