@@ -118,6 +118,26 @@
   #end .line { font: 500 3vh 'Public Sans', sans-serif; color: rgba(236,232,241,.8); }
   .credit { font-family: 'Public Sans', sans-serif; }
 
+  /* up next on the end screen: her pick */
+  #end-next { position: absolute; left: 6vw; top: 60vh; display: none; gap: 2.4vh; align-items: flex-end; }
+  #end-next.on { display: flex; }
+  #end-next .poster { width: 13vh; aspect-ratio: 2 / 3; border-radius: .6vh; background: #1b1622 center / cover; box-shadow: 0 0 0 .3vh var(--pink); }
+  #end-next .k { font: 600 1.9vh 'Public Sans', sans-serif; letter-spacing: .3em; color: var(--pink); }
+  #end-next .t { font: 800 6vh/1 'Big Shoulders', sans-serif; text-transform: uppercase; margin: .8vh 0; }
+  #end-next .w { font: 500 2.4vh 'Public Sans', sans-serif; color: rgba(236,232,241,.8); }
+  #end-next .r { color: var(--green); font-weight: 700; margin-right: 1vh; }
+  #end .big { top: 20vh; }
+  #end .line { top: 42vh; }
+  /* pause screen: the movie stays, dimmed; she pops in with time left and when it ends */
+  #lobby.pausing { background: linear-gradient(90deg, rgba(11,9,20,.88) 0%, rgba(11,9,20,.45) 50%, rgba(11,9,20,.8) 100%); }
+  #lobby.pausing > :not(#her):not(#bubble):not(#pausebar):not(.brand) { display: none; }
+  #pausebar { display: none; position: absolute; left: 6vw; bottom: 14vh; }
+  #lobby.pausing #pausebar { display: block; }
+  #pausebar .k { font: 600 2vh 'Public Sans', sans-serif; letter-spacing: .35em; color: var(--pink); }
+  #pausebar .t { font: 800 9vh/1 'Big Shoulders', sans-serif; text-transform: uppercase; margin: 1vh 0 1.4vh; max-width: 55vw; }
+  #pausebar .l { font: 500 3vh 'Public Sans', sans-serif; color: rgba(236,232,241,.9); }
+  #pausebar .bar { width: 40vw; height: .7vh; border-radius: .35vh; background: rgba(255,255,255,.2); margin-top: 2vh; overflow: hidden; }
+  #pausebar .bar i { display: block; height: 100%; background: var(--pink); }
 </style>
 </head>
 <body class="lobby">
@@ -142,7 +162,9 @@
     </div>
     <div id="pv-row"><div class="label"></div><div class="cards"></div></div>
   </div>
-  <div id="end"><div class="big">THE END</div><div class="line">Thanks for watching.</div></div>
+  <div id="end"><div class="big">THE END</div><div class="line">Thanks for watching.</div>
+    <div id="end-next"><div class="poster"></div><div><div class="k">UP NEXT &middot; CAPRI'S PICK</div><div class="t"></div><div class="w"></div></div></div></div>
+  <div id="pausebar"><div class="k">PAUSED</div><div class="t" id="pause-title"></div><div class="l" id="pause-left"></div><div class="bar"><i id="pause-bar"></i></div></div>
   <div class="brand">POCKET<i>//</i>CINEMA</div>
   <div id="her"><div class="sprite"></div></div>
   <div id="bubble" class="off"><span class="n">CAPRI:</span> <span id="say"></span></div>
@@ -275,7 +297,7 @@ function say(text) {
   sayTimer = setTimeout(() => b.classList.add('off'), sitting ? 6500 : 6000);
 }
 /* In the preview she talks about the movie: a different short line every ~9 s, never the same twice in a row. */
-let talkTimer = 0, lastLine = '', previewId = '', parts = {};
+let talkTimer = 0, lastLine = '', previewId = '', parts = {}, movieLines = [];
 function talk(lines) {
   clearTimeout(talkTimer);
   if (!lines.length) return;
@@ -288,16 +310,63 @@ function talk(lines) {
   };
   talkTimer = setTimeout(next, 1500);
 }
+/* She knows the time, like on the phone. */
+const hhmm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+function endsLine(leftSec) {
+  if (!(leftSec > 60)) return null;
+  const end = Date.now() + leftSec * 1000, h = new Date(end).getHours();
+  return h < 5 ? `this ends at ${hhmm(end)}. bold, choom.` : h >= 22 ? `ends at ${hhmm(end)}. school night?` : `ends at ${hhmm(end)}.`;
+}
+function clockLine() {
+  const d = new Date(), h = d.getHours(), weekend = (d.getDay() === 5 || d.getDay() === 6) && h >= 18;
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  if (h >= 1 && h < 5) return pick([`it's ${hhmm(d)}. go to bed. ...after this one.`, 'the witching hour. perfect.', 'night owls only.']);
+  if (h >= 5 && h < 11) return pick(['movie before breakfast? respect.', 'morning, choom.']);
+  if (h >= 11 && h < 17) return pick(['matinee time.', 'daytime movie. living the dream.']);
+  if (weekend) return pick(['weekend movie night. finally.', 'no alarm tomorrow? let\'s go.']);
+  if (h >= 22) return pick(['late one tonight?', 'one more before bed?']);
+  return null;
+}
 const idleLines = ['pick one, choom.', 'popcorn\'s on you.', 'still waiting...', 'phones down later, ok?', 'i\'m bored. pick.',
   'lights. camera. you.', 'no spoilers, promise.', 'snacks first.', 'comfy yet?', 'tick tock, choom.', 'i vote the long one.',
   'blanket. now.', 'i\'ve seen worse.', 'shh. vibes.', 'is it movie o\'clock?'];
 let lastIdle = '';
-setInterval(() => { if (!lobby.classList.contains('off') && !sitting) { const pool = idleLines.filter(l => l !== lastIdle); lastIdle = pool[Math.floor(Math.random() * pool.length)]; say(lastIdle); } }, 45000);
+setInterval(() => { if (!lobby.classList.contains('off') && !sitting) { const pool = idleLines.filter(l => l !== lastIdle); lastIdle = pool[Math.floor(Math.random() * pool.length)]; const c = Math.random() < 0.3 && clockLine(); say(c || lastIdle); } }, 45000);
 setTimeout(() => say('yo choom. movie night?'), 1200);
 
-function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing'); document.getElementById('cmd').textContent = 'TONIGHT ON POCKET CINEMA'; }
-function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.add('off'); lobby.classList.remove('previewing'); sitting = false; placeHer(); }
-function showEnd() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'previewing'); lobby.classList.add('ending'); play('grin', true); say('gg. that one\'s done.'); }
+function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing', 'pausing'); document.getElementById('cmd').textContent = 'TONIGHT ON POCKET CINEMA'; }
+function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.add('off'); lobby.classList.remove('previewing', 'pausing'); sitting = false; placeHer(); }
+function showEnd(next) {
+  sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'previewing', 'pausing'); lobby.classList.add('ending'); play('grin', true);
+  const box = document.getElementById('end-next');
+  box.classList.toggle('on', !!(next && next.title));
+  if (next && next.title) {
+    box.querySelector('.poster').style.backgroundImage = next.thumb ? `url("${next.thumb}")` : 'none';
+    box.querySelector('.t').textContent = next.title;
+    const w = box.querySelector('.w'); w.replaceChildren();
+    if (next.rating) w.append(Object.assign(document.createElement('span'), { className: 'r', textContent: '\u2605 ' + next.rating + '/10' }));
+    w.append(next.why || '');
+    say('gg. that one\'s done.');
+    setTimeout(() => say('up next? ' + next.title.toLowerCase() + '. trust me.'), 7000);
+  } else say('gg. that one\'s done.');
+}
+/* Paused: the movie stays on screen, dimmed; she stands in her corner with time left and when it ends. */
+let castPlayer = null;
+function showPause() {
+  if (!castPlayer) return;
+  const dur = castPlayer.getDurationSec(), at = castPlayer.getCurrentTimeSec();
+  if (!(dur > 0)) return;
+  const left = Math.max(0, dur - at), media = castPlayer.getMediaInformation();
+  document.getElementById('pause-title').textContent = (media && media.metadata && media.metadata.title) || '';
+  const hm = s => (s >= 3600 ? Math.floor(s / 3600) + 'h ' : '') + Math.floor(s / 60) % 60 + 'm';
+  document.getElementById('pause-left').textContent = hm(left) + ' left \u00B7 ends at ' + hhmm(Date.now() + left * 1000);
+  document.getElementById('pause-bar').style.width = (at / dur * 100).toFixed(1) + '%';
+  sitting = false; placeHer();
+  lobby.classList.remove('off', 'previewing', 'ending'); lobby.classList.add('pausing');
+  warp(); play('grin', true);
+  const lines = ['pause. snack run?', 'bathroom break, huh.', 'take your time. i\'ll guard the couch.', endsLine(left), ...movieLines].filter(Boolean);
+  setTimeout(() => { if (lobby.classList.contains('pausing')) say(lines[Math.floor(Math.random() * lines.length)]); }, 700);
+}
 
 /* Messages from the phone app on urn:x-cast:app.pocketcinema
    { type: 'lobby', title, sub, blurb, capri, backdrop }   featured movie for the lobby
@@ -358,6 +427,7 @@ function handle(m) {
     if (!sit(true)) { warp(); play('perchGlitch', true); }   // already sitting: glitch over to the new movie
     placeHer(); setTimeout(placeHer, 400);
     titleTear(pt);
+    movieLines = (m.lines || []).slice();
     talk(m.lines && m.lines.length ? m.lines : (m.capri ? [m.capri] : []));
   } else if (m.type === 'img' && m.id === previewId) {
     // the movie still for the backdrop, in pieces (Cast messages are max 64 KB)
@@ -369,7 +439,7 @@ function handle(m) {
       img.src = url;
     }
   } else if (m.type === 'say' && m.text) say(m.text);
-  else if (m.type === 'end') showEnd();
+  else if (m.type === 'end') showEnd(m.next);
   else if (m.type === 'react') play('grin', true);
 }
 
@@ -382,7 +452,10 @@ if (!preview && window.cast && cast.framework) {
   context.addCustomMessageListener('urn:x-cast:app.pocketcinema', e => handle(e.data));
   player.addEventListener(E.PLAYER_LOAD_COMPLETE, hideLobby);
   player.addEventListener(E.PLAYING, hideLobby);
-  player.addEventListener(E.MEDIA_FINISHED, showEnd);
+  castPlayer = player;
+  player.addEventListener(E.PAUSE, showPause);
+  player.addEventListener(E.PLAY, hideLobby);
+  player.addEventListener(E.MEDIA_FINISHED, () => showEnd());
   player.addEventListener(E.ABORT, showLobby);
   player.addEventListener(E.ERROR, () => { showLobby(); play('glitch', true); say('ugh. the TV couldn\'t play that one.'); });
   const options = new cast.framework.CastReceiverOptions();
