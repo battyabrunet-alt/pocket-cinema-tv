@@ -190,10 +190,27 @@ function say(text) {
   const b = document.getElementById('bubble');
   b.classList.remove('off');
   clearTimeout(sayTimer);
-  sayTimer = setTimeout(() => b.classList.add('off'), 6000);
+  sayTimer = setTimeout(() => b.classList.add('off'), sitting ? 6500 : 6000);
 }
-const idleLines = ['pick one, choom.', 'popcorn\'s on you.', 'i\'d go with the long one.', 'phones down when it starts, ok?', 'still waiting...'];
-setInterval(() => { if (!lobby.classList.contains('off') && !sitting) say(idleLines[Math.floor(Math.random() * idleLines.length)]); }, 25000);
+/* In the preview she talks about the movie: a different short line every ~9 s, never the same twice in a row. */
+let talkTimer = 0, lastLine = '';
+function talk(lines) {
+  clearTimeout(talkTimer);
+  if (!lines.length) return;
+  const next = () => {
+    if (!sitting) return;
+    const pool = lines.filter(l => l !== lastLine);
+    lastLine = (pool.length ? pool : lines)[Math.floor(Math.random() * (pool.length || lines.length))];
+    say(lastLine);
+    talkTimer = setTimeout(next, 9000);
+  };
+  talkTimer = setTimeout(next, 1100);
+}
+const idleLines = ['pick one, choom.', 'popcorn\'s on you.', 'still waiting...', 'phones down later, ok?', 'i\'m bored. pick.',
+  'lights. camera. you.', 'no spoilers, promise.', 'snacks first.', 'comfy yet?', 'tick tock, choom.', 'i vote the long one.',
+  'blanket. now.', 'i\'ve seen worse.', 'shh. vibes.', 'is it movie o\'clock?'];
+let lastIdle = '';
+setInterval(() => { if (!lobby.classList.contains('off') && !sitting) { const pool = idleLines.filter(l => l !== lastIdle); lastIdle = pool[Math.floor(Math.random() * pool.length)]; say(lastIdle); } }, 25000);
 setTimeout(() => say('yo choom. movie night?'), 1200);
 
 function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing'); document.getElementById('cmd').textContent = 'pocket.exe --waiting'; }
@@ -235,7 +252,7 @@ function handle(m) {
     if (!sit(true)) { warp(); play('perchGlitch', true); }   // already sitting: glitch over to the new movie
     placeHer();
     titleTear(pt);
-    if (m.capri) setTimeout(() => say(m.capri), 1100);
+    talk(m.lines && m.lines.length ? m.lines : (m.capri ? [m.capri] : []));
   } else if (m.type === 'say' && m.text) say(m.text);
   else if (m.type === 'end') showEnd();
   else if (m.type === 'react') play('grin', true);
