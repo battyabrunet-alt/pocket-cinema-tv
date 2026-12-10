@@ -9,6 +9,7 @@
 <style>
   @font-face { font-family: 'Big Shoulders'; src: url('fonts/big_shoulders.ttf'); font-weight: 100 900; }
   @font-face { font-family: 'Share Tech Mono'; src: url('fonts/share_tech_mono.ttf'); }
+  @font-face { font-family: 'Public Sans'; src: url('fonts/public_sans.ttf'); font-weight: 100 900; }
   :root { --ink: #0B0914; --ink1: #120E19; --text: #ECE8F1; --muted: #A49CB0; --pink: #FD004F; --green: #01F76D; --cyan: #00E5FF; }
   html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--ink); color: var(--text); }
   cast-media-player {
@@ -37,7 +38,6 @@
   .sub em { color: var(--pink); font-style: normal; }
   .blurb { position: absolute; left: 6vw; top: 59vh; max-width: 46vw; font-size: 2.7vh; line-height: 1.45; color: rgba(236,232,241,.78);
     font-family: 'Share Tech Mono', monospace; }
-  .hazard { position: absolute; left: 0; right: 0; bottom: 0; height: 2.2vh; background: repeating-linear-gradient(-45deg, #F5E000 0 2vh, #0B0914 2vh 4vh); opacity: .85; }
   .brand { position: absolute; right: 4vw; top: 6vh; font: 800 4vh 'Big Shoulders', sans-serif; letter-spacing: .04em; color: var(--text); }
   .brand i { color: var(--pink); font-style: normal; }
   .credit { position: absolute; left: 6vw; bottom: 4vh; font-size: 1.6vh; color: rgba(164,156,176,.45); }
@@ -93,6 +93,31 @@
   @keyframes warp { 0% { opacity: 0; filter: drop-shadow(-1.5vh 0 0 #FD004F) drop-shadow(1.5vh 0 0 #00E5FF); }
     50% { opacity: 1; filter: drop-shadow(-.8vh 0 0 #FD004F) drop-shadow(.8vh 0 0 #00E5FF); } 100% { filter: none; } }
   #end .line { position: absolute; left: 6vw; top: 50vh; font-size: 3.4vh; color: var(--green); }
+  /* ---- clean look: no tape, no scanlines, no RGB-split titles, modern type for anything longer than a label ---- */
+  #lobby::after { display: none; }
+  .title .p, .title .c { display: none; }
+  .title.tear .w { clip-path: none; }
+  .title .w { text-shadow: 0 .4vh 3vh rgba(0,0,0,.55); }
+  .prompt { font: 600 2vh 'Public Sans', sans-serif; letter-spacing: .35em; color: var(--pink); }
+  .prompt::before { content: ""; display: inline-block; width: .5vh; height: 2.2vh; background: var(--pink); margin-right: 1.2vh; vertical-align: -.35vh; }
+  .sub { top: 33vh; font: 500 3vh 'Public Sans', sans-serif; letter-spacing: .02em; text-transform: none; color: rgba(236,232,241,.8); }
+  .sub em { color: var(--muted); }
+  .blurb, #pv-blurb { font: 400 2.6vh/1.5 'Public Sans', sans-serif; color: rgba(236,232,241,.88); }
+  .blurb { top: 39vh; max-width: 34vw; }
+  #pv-kicker { font: 600 2vh 'Public Sans', sans-serif; letter-spacing: .35em; }
+  #pv-meta { font: 500 2.5vh 'Public Sans', sans-serif; }
+  #pv-meta .pick { font-weight: 700; }
+  #pv-meta .badge { font: 600 1.7vh 'Public Sans', sans-serif; border-radius: .4vh; border-width: .15vh; }
+  #pv-buttons div { font: 700 2.8vh 'Public Sans', sans-serif; letter-spacing: 0; clip-path: none; border-radius: .6vh; padding: 1.4vh 3.2vh; }
+  #pv-buttons small { font: 500 1.7vh 'Public Sans', sans-serif; }
+  #pv-credits { font: 400 2vh/1.65 'Public Sans', sans-serif; }
+  #pv-row .label { font: 600 1.9vh 'Public Sans', sans-serif; letter-spacing: .2em; }
+  #pv-row .card { clip-path: none; border-radius: .6vh; }
+  #pv-row .card.on { box-shadow: 0 0 0 .35vh var(--pink), 0 1.5vh 4vh rgba(0,0,0,.6); }
+  #bubble { font: 500 2.4vh/1.4 'Public Sans', sans-serif; clip-path: none; border-radius: 1.2vh; border-width: .2vh; background: rgba(18,14,25,.92); }
+  #bubble .n { font-weight: 700; }
+  #end .line { font: 500 3vh 'Public Sans', sans-serif; color: rgba(236,232,241,.8); }
+  .credit { font-family: 'Public Sans', sans-serif; }
 </style>
 </head>
 <body class="lobby">
@@ -100,9 +125,9 @@
 
 <div id="lobby">
   <div id="backdrop"></div>
-  <div class="prompt">&gt; <span id="cmd">pocket.exe --waiting</span><b>_</b></div>
+  <div class="prompt"><span id="cmd">TONIGHT ON POCKET CINEMA</span></div>
   <div class="title" id="title"><span class="p"></span><span class="c"></span><span class="w"></span></div>
-  <div class="sub" id="sub">pick a movie on your phone <em>//</em> choom</div>
+  <div class="sub" id="sub">Pick a movie on your phone</div>
   <div class="blurb" id="blurb"></div>
   <div id="preview">
     <div id="pv-hero"></div>
@@ -117,12 +142,11 @@
     </div>
     <div id="pv-row"><div class="label"></div><div class="cards"></div></div>
   </div>
-  <div id="end"><div class="big">THE END</div><div class="line">&gt; session closed. gg.</div></div>
+  <div id="end"><div class="big">THE END</div><div class="line">Thanks for watching.</div></div>
   <div class="brand">POCKET<i>//</i>CINEMA</div>
   <div id="her"><div class="sprite"></div></div>
   <div id="bubble" class="off"><span class="n">CAPRI:</span> <span id="say"></span></div>
   <div class="credit">Capri by Lachy · github.com/lachydotmcg/capri-desktop · PolyForm Noncommercial · personal use</div>
-  <div class="hazard"></div>
 </div>
 
 <script>
@@ -238,7 +262,7 @@ let lastIdle = '';
 setInterval(() => { if (!lobby.classList.contains('off') && !sitting) { const pool = idleLines.filter(l => l !== lastIdle); lastIdle = pool[Math.floor(Math.random() * pool.length)]; say(lastIdle); } }, 45000);
 setTimeout(() => say('yo choom. movie night?'), 1200);
 
-function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing'); document.getElementById('cmd').textContent = 'pocket.exe --waiting'; }
+function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing'); document.getElementById('cmd').textContent = 'TONIGHT ON POCKET CINEMA'; }
 function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.add('off'); lobby.classList.remove('previewing'); sitting = false; placeHer(); }
 function showEnd() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'previewing'); lobby.classList.add('ending'); play('grin', true); say('gg. that one\'s done.'); }
 
@@ -256,11 +280,11 @@ function handle(m) {
   if (m.type === 'lobby') {
     showLobby();
     if (m.title) setTitle(m.title);
-    if (m.sub) document.getElementById('sub').textContent = m.sub;
+    if (m.sub) document.getElementById('sub').textContent = m.sub.replace(/ \/\/ /g, ' \u00B7 ').toLowerCase().replace(/^./, c => c.toUpperCase()).replace(/\b(\d+)h (\d+)m\b/i, '$1h $2m');
     document.getElementById('blurb').textContent = m.blurb || '';
     if (m.capri) setTimeout(() => say(m.capri), 900);
     document.getElementById('backdrop').style.backgroundImage = m.backdrop ? `url("${m.backdrop}")` : 'none';
-    document.getElementById('cmd').textContent = m.title ? 'pocket.exe --continue' : 'pocket.exe --waiting';
+    document.getElementById('cmd').textContent = m.title ? 'CONTINUE WATCHING' : 'TONIGHT ON POCKET CINEMA';
     play('grin', true); tear();
   } else if (m.type === 'preview') {
     previewId = m.id || '';
