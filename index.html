@@ -134,6 +134,8 @@
   #lobby.pausing > :not(#her):not(#bubble):not(#pausebar):not(.brand) { display: none; }
   #pausebar { display: none; position: absolute; left: 6vw; bottom: 14vh; }
   #lobby.pausing #pausebar { display: block; }
+  #pause-cast { margin-top: 2vh; font: 2.4vh/1.5 'Public Sans', sans-serif; color: #D8D2E0; }
+  #pause-cast .k2 { font: 2vh 'Share Tech Mono', monospace; color: var(--green); }
   #pausebar .k { font: 600 2vh 'Public Sans', sans-serif; letter-spacing: .35em; color: var(--pink); }
   #pausebar .t { font: 800 9vh/1 'Big Shoulders', sans-serif; text-transform: uppercase; margin: 1vh 0 1.4vh; max-width: 55vw; }
   #pausebar .l { font: 500 3vh 'Public Sans', sans-serif; color: rgba(236,232,241,.9); }
@@ -248,7 +250,7 @@
   <div id="end"><div class="big">THE END</div><div class="line">Thanks for watching.</div>
     <div id="end-next"><div class="poster"></div><div><div class="k">UP NEXT &middot; CAPRI'S PICK</div><div class="t"></div><div class="w"></div></div></div></div>
   <div id="night"><div class="k">SLEEP TIMER</div><div class="t">GOODNIGHT</div><div class="l" id="night-l"></div><div class="s" id="night-s"></div><div class="z">z z z</div></div>
-  <div id="pausebar"><div class="k">PAUSED</div><div class="t" id="pause-title"></div><div class="l" id="pause-left"></div><div class="bar"><i id="pause-bar"></i></div></div>
+  <div id="pausebar"><div class="k">PAUSED</div><div class="t" id="pause-title"></div><div class="l" id="pause-left"></div><div id="pause-cast"></div><div class="bar"><i id="pause-bar"></i></div></div>
   <div class="brand">POCKET<i>//</i>CINEMA</div>
   <div id="her"><div class="sprite"></div></div>
   <div id="bubble" class="off"><span class="n">CAPRI:</span> <span id="say"></span></div>
@@ -415,7 +417,7 @@ function chat(text, gap = CHAT_GAP) {
 }
 const unsaid = pool => { const p = pool.filter(x => !saidChat.has(x)); return p.length ? p[Math.floor(Math.random() * p.length)] : null; };
 /* In the preview she talks about the movie: 3 of its lines at most, 25 s apart, none already said this session. */
-let talkTimer = 0, previewId = '', parts = {}, movieLines = [];
+let talkTimer = 0, previewId = '', parts = {}, movieLines = [], movieCast = [];
 function talk(lines) {
   clearTimeout(talkTimer);
   if (!lines.length) return;
@@ -501,6 +503,12 @@ function showPause() {
   document.getElementById('pause-title').textContent = (media && media.metadata && media.metadata.title) || '';
   const hm = s => (s >= 3600 ? Math.floor(s / 3600) + 'h ' : '') + Math.floor(s / 60) % 60 + 'm';
   document.getElementById('pause-left').textContent = hm(left) + ' left \u00B7 ends at ' + hhmm(Date.now() + left * 1000);
+  // "who's that?": the main cast and who they play, from the movie's notes (sent with the preview)
+  const pc = document.getElementById('pause-cast'); pc.replaceChildren();
+  if (movieCast.length) {
+    pc.append(Object.assign(document.createElement('div'), { className: 'k2', textContent: "> WHO'S_WHO" }));
+    movieCast.forEach(c => { const d = document.createElement('div'); d.textContent = c.actor + ' \u00B7 '; d.append(Object.assign(document.createElement('b'), { textContent: c.role })); pc.append(d); });
+  }
   document.getElementById('pause-bar').style.width = (at / dur * 100).toFixed(1) + '%';
   sitting = false; placeHer();
   lobby.classList.remove('off', 'previewing', 'ending', 'sleeping'); lobby.classList.add('pausing');
@@ -600,6 +608,7 @@ function handle(m) {
     placeHer(); setTimeout(placeHer, 400);
     titleTear(pt);
     movieLines = (m.lines || []).slice();
+    movieCast = (m.cast || []).slice(0, 4);
     talk(m.lines && m.lines.length ? m.lines : (m.capri ? [m.capri] : []));
   } else if (m.type === 'img' && m.id === previewId) {
     // the movie still for the backdrop, in pieces (Cast messages are max 64 KB)
