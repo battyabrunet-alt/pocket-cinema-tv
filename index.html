@@ -252,7 +252,6 @@
   <div class="brand">POCKET<i>//</i>CINEMA</div>
   <div id="her"><div class="sprite"></div></div>
   <div id="bubble" class="off"><span class="n">CAPRI:</span> <span id="say"></span></div>
-  <div class="credit">Capri by Lachy · github.com/lachydotmcg/capri-desktop · PolyForm Noncommercial · personal use</div>
 </div>
 
 <div id="intro"><div class="ibg"></div><div class="ishade"></div>
@@ -575,7 +574,10 @@ function handle(m) {
       .filter(([, v]) => v).forEach(([k, v]) => { const d = el('div'); d.append(el('b', '', k + ': '), v); cr.append(d); });
     const items = (m.row || []);
     document.querySelector('#pv-row .label').textContent = items.length > 1 ? 'ON YOUR PHONE // ' + items.length : '';
-    document.querySelector('#pv-row .cards').replaceChildren(...items.map(it => {
+    // only the few posters around the current one, so the row never grows into the text on the left
+    const at = Math.max(0, items.findIndex(it => it.id === m.id)), MAXC = 5;
+    const from = Math.max(0, Math.min(at - 2, items.length - MAXC));
+    document.querySelector('#pv-row .cards').replaceChildren(...items.slice(from, from + MAXC).map(it => {
       const c = el('div', 'card' + (it.id === m.id ? ' on' : ''));
       if (it.thumb) c.style.backgroundImage = `url("${it.thumb}")`;
       return c;
