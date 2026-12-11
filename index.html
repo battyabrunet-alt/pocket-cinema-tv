@@ -586,13 +586,15 @@ function introSound(kind) {
 /** title is what the phone sends: "Movie" or "Show · S1 E2 · Episode title"; at = where it starts (s); dur = length (s) */
 function startIntro(title, art, at, dur, recap) {
   const el = document.getElementById('intro'), wait = ms => new Promise(r => setTimeout(r, ms));
+  const partN = (String(title || '').match(/ \u00B7 Part (\d+)$/) || [])[1];   // a movie in several files: "Movie · Part 2"
+  if (partN) title = String(title).replace(/ \u00B7 Part \d+$/, '');
   const parts = String(title || '').split(' \u00B7 '), ep = parts.length >= 2 && /^S\d+ E\d+$/.test(parts[1]);
   const name = ep ? parts[0] : String(title || '').replace(/\s*\((\d{4})\)\s*$/, ''), year = (String(title || '').match(/\((\d{4})\)\s*$/) || [])[1];
-  const kind = at > 60 ? 'resume' : ep && parts[1] !== 'S1 E1' ? 'short' : 'full';
+  const kind = at > 60 ? 'resume' : partN || (ep && parts[1] !== 'S1 E1') ? 'short' : 'full';
   const left = Math.max(0, (dur || 0) - (at || 0)), hm = s => (s >= 3600 ? Math.floor(s / 3600) + 'h ' : '') + Math.floor(s / 60) % 60 + 'm';
   const hms = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
   const ends = left ? ` \u00B7 ends at <b>${hhmm(Date.now() + (left + (kind === 'full' ? 7.5 : 3) + (ep && at <= 60 && recap ? 2.5 + recap.length * .035 : 0)) * 1000)}</b>` : '';
-  document.getElementById('in-k').textContent = kind === 'resume' ? 'Picking up where you left off' : ep ? (parts[1] === 'S1 E1' ? 'Series premiere' : "Tonight's episode") : "Tonight's feature";
+  document.getElementById('in-k').textContent = partN && kind !== 'resume' ? 'Part ' + partN : kind === 'resume' ? 'Picking up where you left off' : ep ? (parts[1] === 'S1 E1' ? 'Series premiere' : "Tonight's episode") : "Tonight's feature";
   document.getElementById('in-t').textContent = name;
   document.getElementById('in-e').textContent = ep ? parts.slice(1).join(' \u00B7 ') : '';
   document.getElementById('in-m').innerHTML = kind === 'resume' ? `from ${hms(at)} \u00B7 ${hm(left)} left${ends}` : [year, dur ? hm(dur) : null].filter(Boolean).join(' \u00B7 ') + ends;
