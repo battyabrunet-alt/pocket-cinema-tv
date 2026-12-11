@@ -199,6 +199,24 @@
   #intro .leader .n.pop { animation: ipop .9s ease-out 1; }
   @keyframes ipop { 0% { transform: scale(1.35); color: var(--pink); text-shadow: -6px 0 var(--cyan), 6px 0 var(--pink); } 100% { transform: scale(1); } }
   #intro.out { opacity: 0; transition: opacity .5s; }
+  /* Capri Wrapped (from the phone): one stats card at a time */
+  #wrapped { display: none; position: absolute; left: 6vw; top: 9vh; width: 50vw; font-family: 'Share Tech Mono', monospace; }
+  #lobby.wrapping #wrapped { display: block; }
+  #lobby.wrapping .title, #lobby.wrapping .sub, #lobby.wrapping .blurb, #lobby.wrapping #end, #lobby.wrapping #preview,
+  #lobby.wrapping .prompt { display: none; }
+  #lobby.wrapping #backdrop { opacity: .12; }
+  #wrapped .head { font: 800 7vh 'Big Shoulders', sans-serif; color: var(--text); letter-spacing: .02em; }
+  #wrapped .dash { display: flex; gap: .8vh; margin: 1.6vh 0 3vh; } #wrapped .dash i { flex: 1; height: .5vh; background: rgba(164,156,176,.3); }
+  #wrapped .card { background: rgba(18,14,25,.92); border: .3vh solid var(--pink); padding: 3.4vh; clip-path: polygon(2vh 0, calc(100% - 2vh) 0, 100% 2vh, 100% calc(100% - 2vh), calc(100% - 2vh) 100%, 2vh 100%, 0 calc(100% - 2vh), 0 2vh); }
+  #wrapped .k { font-size: 2.4vh; color: var(--green); }
+  #wrapped .body { display: flex; gap: 3vh; align-items: center; margin: 2vh 0; }
+  #wrapped .big { font: 800 13vh/.95 'Big Shoulders', sans-serif; text-transform: uppercase; }
+  #wrapped .big.long { font-size: 8.5vh; }
+  #wrapped .s { font: 400 2.8vh/1.45 'Public Sans', sans-serif; color: var(--text); white-space: pre-line; margin-top: 1.2vh; }
+  #wrapped .poster { width: 18vh; aspect-ratio: 2/3; flex: none; background: #1b1622 center / cover no-repeat; }
+  #wrapped .poster.none { display: none; }
+  #wrapped .line { background: rgba(39,32,48,.9); padding: 2vh; font-size: 2.8vh; line-height: 1.4; color: var(--text); }
+  #wrapped .n { margin-top: 2vh; font-size: 2vh; color: var(--muted); }
 </style>
 </head>
 <body class="lobby">
@@ -206,6 +224,9 @@
 
 <div id="lobby">
   <div id="backdrop"></div>
+  <div id="wrapped"><div class="head">CAPRI WRAPPED</div><div class="dash"></div>
+    <div class="card"><div class="k"></div><div class="body"><div style="flex:1;min-width:0"><div class="big"></div><div class="s"></div></div><div class="poster"></div></div>
+      <div class="line"></div></div><div class="n"></div></div>
   <div class="prompt"><span id="cmd">TONIGHT ON POCKET CINEMA</span></div>
   <div class="title" id="title"><span class="p"></span><span class="c"></span><span class="w"></span></div>
   <div class="sub" id="sub">Pick a movie on your phone</div>
@@ -423,6 +444,21 @@ let lastIdle = '';
 setInterval(() => { if (!lobby.classList.contains('off') && !sitting) { const pool = idleLines.filter(l => l !== lastIdle); lastIdle = pool[Math.floor(Math.random() * pool.length)]; const c = Math.random() < 0.3 && clockLine(); say(c || lastIdle); } }, 45000);
 setTimeout(() => say('yo choom. movie night?'), 1200);
 
+const WR_COL = ['var(--pink)', 'var(--green)', 'var(--cyan)', 'var(--yellow, #F5E000)'];
+function showWrapped(m) {
+  sit(false); document.body.classList.add('lobby');
+  lobby.classList.remove('off', 'ending', 'previewing', 'pausing', 'sleeping'); lobby.classList.add('wrapping');
+  const w = document.getElementById('wrapped'), col = WR_COL[(m.accent || 0) % 4], n = m.n || 1, i = m.i || 0;
+  w.querySelector('.dash').replaceChildren(...Array.from({ length: n }, (_, j) => { const d = document.createElement('i'); if (j <= i) d.style.background = col; return d; }));
+  w.querySelector('.card').style.borderColor = col;
+  w.querySelector('.k').textContent = m.kicker || '';
+  const big = w.querySelector('.big'); big.textContent = m.big || ''; big.style.color = col; big.classList.toggle('long', (m.big || '').length > 10);
+  w.querySelector('.s').textContent = m.sub || '';
+  const p = w.querySelector('.poster'); p.classList.toggle('none', !m.poster); p.style.backgroundImage = m.poster ? `url("${m.poster}")` : 'none';
+  w.querySelector('.line').textContent = 'capri > ' + (m.line || '');
+  w.querySelector('.n').textContent = (i + 1) + ' / ' + n + '  \u00B7  swipe on your phone';
+  play(i % 2 ? 'glitch' : 'grin', true);
+}
 function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing', 'pausing', 'sleeping'); document.getElementById('cmd').textContent = 'TONIGHT ON POCKET CINEMA'; }
 function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.add('off'); lobby.classList.remove('previewing', 'pausing', 'sleeping'); sitting = false; placeHer(); }
 function showEnd(next) {
@@ -494,10 +530,14 @@ function peek(text) {
    { type: 'say', text }                     a line in her bubble
    { type: 'peek', text }                    during the movie: she peeks in from the corner with it
    { type: 'end' }                           the end screen
-   { type: 'react' }                         a grin */
+   { type: 'react' }                         a grin
+   { type: 'wrapped', i, n, kicker, big, sub, line, accent, poster }   one Capri Wrapped stats card (poster: data: URL or "") */
 function handle(m) {
   if (typeof m === 'string') { try { m = JSON.parse(m); } catch { return; } }
   if (!m || !m.type) return;
+  // anything that changes the screen ends Wrapped
+  if (!['wrapped', 'say', 'react', 'img', 'peek'].includes(m.type)) lobby.classList.remove('wrapping');
+  if (m.type === 'wrapped') { showWrapped(m); return; }
   if (m.type === 'lobby') {
     showLobby();
     if (m.title) setTitle(m.title);
