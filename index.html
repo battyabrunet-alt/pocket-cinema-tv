@@ -22,6 +22,11 @@
   #lobby { position: absolute; inset: 0; z-index: 10; transition: opacity .5s; font-family: 'Share Tech Mono', monospace; }
   #lobby.off { opacity: 0; pointer-events: none; }
   #backdrop { position: absolute; inset: 0; background: center / cover no-repeat; opacity: .28; filter: saturate(.7); }
+  /* living lobby: silent, blurred bits of your own movies behind the lobby */
+  #reel { position: absolute; left: -4vh; top: -4vh; width: calc(100% + 8vh); height: calc(100% + 8vh); object-fit: cover; pointer-events: none;
+    filter: blur(7px) saturate(.85) brightness(.75); opacity: 0; transition: opacity 1.6s ease;
+    -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.35) 0%, #000 55%); mask-image: linear-gradient(90deg, rgba(0,0,0,.35) 0%, #000 55%); }
+  #reel.on { opacity: .75; }
   #lobby::after { /* scanlines */
     content: ""; position: absolute; inset: 0; pointer-events: none;
     background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 2px, transparent 2px 6px);
@@ -227,6 +232,7 @@
 
 <div id="lobby">
   <div id="backdrop"></div>
+  <video id="reel" muted playsinline preload="none"></video>
   <div id="wrapped"><div class="head">CAPRI WRAPPED</div><div class="dash"></div>
     <div class="card"><div class="k"></div><div class="body"><div style="flex:1;min-width:0"><div class="big"></div><div class="s"></div></div><div class="poster"></div></div>
       <div class="line"></div></div><div class="n"></div></div>
@@ -250,7 +256,7 @@
   <div id="end"><div class="big">THE END</div><div class="line">Thanks for watching.</div>
     <div id="end-next"><div class="poster"></div><div><div class="k">UP NEXT &middot; CAPRI'S PICK</div><div class="t"></div><div class="w"></div></div></div></div>
   <div id="night"><div class="k">SLEEP TIMER</div><div class="t">GOODNIGHT</div><div class="l" id="night-l"></div><div class="s" id="night-s"></div><div class="z">z z z</div></div>
-  <div id="pausebar"><div class="k">PAUSED</div><div class="t" id="pause-title"></div><div class="l" id="pause-left"></div><div id="pause-cast"></div><div class="bar"><i id="pause-bar"></i></div></div>
+  <div id="pausebar"><div class="k" id="pause-k">PAUSED</div><div class="t" id="pause-title"></div><div class="l" id="pause-left"></div><div id="pause-cast"></div><div class="bar"><i id="pause-bar"></i></div></div>
   <div class="brand">POCKET<i>//</i>CINEMA</div>
   <div id="her"><div class="sprite"></div></div>
   <div id="bubble" class="off"><span class="n">CAPRI:</span> <span id="say"></span></div>
@@ -471,7 +477,7 @@ function showWrapped(m) {
   play(i % 2 ? 'glitch' : 'grin', true);
 }
 function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing', 'pausing', 'sleeping'); document.getElementById('cmd').textContent = 'TONIGHT ON POCKET CINEMA'; }
-function hideLobby() { document.body.classList.remove('lobby'); lobby.classList.add('off'); lobby.classList.remove('previewing', 'pausing', 'sleeping'); sitting = false; placeHer(); }
+function hideLobby() { reelStop(true); document.body.classList.remove('lobby'); lobby.classList.add('off'); lobby.classList.remove('previewing', 'pausing', 'sleeping'); sitting = false; placeHer(); }
 function showEnd(next) {
   sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'previewing', 'pausing'); lobby.classList.add('ending'); play('grin', true);
   const box = document.getElementById('end-next');
@@ -493,8 +499,39 @@ function showNight(m) {
   warp(); play('blink', true);
   say('night, choom. lights out.');
 }
+/* Living lobby: while the plain lobby waits, 20-second silent bits of random movies from the phone play blurred behind it.
+   Stops the moment anything else shows (preview, pause, a movie). Gives up after 3 files the TV can't play. */
+const reelEl = document.getElementById('reel');
+let reel = [], reelIdx = 0, reelFails = 0, reelOn = false, reelNext = 0;
+reelEl.muted = true;
+const reelPlain = () => !lobby.classList.contains('off') && !['wrapping', 'ending', 'sleeping', 'pausing', 'previewing'].some(c => lobby.classList.contains(c));
+function reelStop(now) {
+  clearTimeout(reelNext);
+  if (!reelOn && !now) return;
+  reelOn = false; reelEl.classList.remove('on');
+  const off = () => { if (!reelOn) { reelEl.onerror = reelEl.onseeked = null; reelEl.pause(); reelEl.removeAttribute('src'); reelEl.load(); } };
+  now ? off() : setTimeout(off, 1700);
+}
+function reelClip() {
+  if (!reel.length || reelFails >= 3 || !reelPlain()) return reelStop();
+  const it = reel[reelIdx++ % reel.length];
+  reelOn = true; reelEl.classList.remove('on'); clearTimeout(reelNext);
+  reelNext = setTimeout(() => {
+    if (!reelOn || !reelPlain()) return;
+    reelEl.onloadedmetadata = () => {
+      const d = isFinite(reelEl.duration) && reelEl.duration > 0 ? reelEl.duration : (it.d || 1800);
+      reelEl.currentTime = d * (0.15 + Math.random() * 0.6);
+    };
+    reelEl.onseeked = () => { reelEl.onseeked = null; reelEl.play().then(() => { reelFails = 0; if (reelOn) reelEl.classList.add('on'); }).catch(() => {}); };
+    reelEl.onerror = () => { reelFails++; reelNext = setTimeout(reelClip, 300); };
+    reelEl.preload = 'auto'; reelEl.src = it.u;
+    reelNext = setTimeout(reelClip, 22000);
+  }, reelEl.classList.contains('on') ? 1700 : 50);
+}
+setInterval(() => { if (reelPlain()) { if (!reelOn && reel.length && reelFails < 3) reelClip(); } else if (reelOn) reelStop(); }, 3000);
+
 /* Paused: the movie stays on screen, dimmed; she stands in her corner with time left and when it ends. */
-let castPlayer = null;
+let castPlayer = null, interOffer = 0, interEnd = 0, interTick = 0;
 function showPause() {
   if (!castPlayer) return;
   const dur = castPlayer.getDurationSec(), at = castPlayer.getCurrentTimeSec();
@@ -513,6 +550,23 @@ function showPause() {
   sitting = false; placeHer();
   lobby.classList.remove('off', 'previewing', 'ending', 'sleeping'); lobby.classList.add('pausing');
   warp(); play('grin', true);
+  // paused right after she offered an intermission (phone sends { type: 'intermission' }): a 10-min break, counted down
+  const k = document.getElementById('pause-k'); k.textContent = 'PAUSED';
+  if (interOffer > Date.now()) { interOffer = 0; interEnd = Date.now() + 600e3; }
+  if (interEnd > Date.now()) {
+    k.textContent = 'INTERMISSION';
+    clearInterval(interTick);
+    const tick = () => {
+      const s = Math.round((interEnd - Date.now()) / 1000);
+      if (s > 0) { document.getElementById('pause-left').textContent = 'back in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); return; }
+      clearInterval(interTick); interEnd = 0; k.textContent = 'PAUSED';
+      document.getElementById('pause-left').textContent = hm(left) + ' left';
+      if (lobby.classList.contains('pausing')) say("break's over. ready when you are.");
+    };
+    tick(); interTick = setInterval(tick, 1000);
+    setTimeout(() => { if (lobby.classList.contains('pausing')) say('intermission. 10 min. stretch, snacks, whatever.'); }, 700);
+    return;
+  }
   const lines = ['pause. snack run?', 'bathroom break, huh.', 'take your time. i\'ll guard the couch.', endsLine(left), ...movieLines].filter(Boolean);
   setTimeout(() => { if (lobby.classList.contains('pausing')) say(lines[Math.floor(Math.random() * lines.length)]); }, 700);
 }
@@ -561,6 +615,7 @@ function handle(m) {
     document.getElementById('blurb').textContent = m.blurb || '';
     if (m.capri) setTimeout(() => say(m.capri), 900);
     document.getElementById('backdrop').style.backgroundImage = m.backdrop ? `url("${m.backdrop}")` : 'none';
+    if (m.reel) { reel = m.reel.slice().sort(() => Math.random() - .5); reelIdx = 0; reelFails = 0; }
     document.getElementById('cmd').textContent = m.title ? 'CONTINUE WATCHING' : 'TONIGHT ON POCKET CINEMA';
     play('grin', true); tear();
   } else if (m.type === 'peek') {
@@ -623,6 +678,7 @@ function handle(m) {
   else if (m.type === 'end') showEnd(m.next);
   else if (m.type === 'night') showNight(m);
   else if (m.type === 'react') play('grin', true);
+  else if (m.type === 'intermission') interOffer = Date.now() + 120e3;
 }
 
 
@@ -722,7 +778,7 @@ if (!preview && window.cast && cast.framework) {
   player.addEventListener(E.PLAYING, () => { if (introOn && introEnd) introEnd(); hideLobby(); });
   castPlayer = player;
   player.addEventListener(E.PAUSE, () => { if (introOn) return; peekEl.classList.add('off'); showPause(); });
-  player.addEventListener(E.PLAY, () => { if (introOn && introEnd) introEnd(); hideLobby(); });
+  player.addEventListener(E.PLAY, () => { if (introOn && introEnd) introEnd(); hideLobby(); clearInterval(interTick); interEnd = 0; });
   player.addEventListener(E.ERROR, () => { if (introEnd) introEnd(); });
   player.addEventListener(E.MEDIA_FINISHED, () => showEnd());
   player.addEventListener(E.ABORT, showLobby);
