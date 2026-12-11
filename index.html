@@ -158,6 +158,41 @@
   #night .s { font: 500 2.4vh 'Public Sans', sans-serif; color: var(--muted); margin-top: 1.2vh; }
   #night .z { position: absolute; left: 70vw; top: -6vh; white-space: nowrap; font: 800 9vh 'Big Shoulders', sans-serif; color: var(--cyan); animation: zz 3s ease-in-out infinite; }
   @keyframes zz { 0%,100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2vh); } }
+
+  /* intro before a movie: logo, tonight's feature, 3-2-1; the movie loads underneath, paused */
+  #intro { position: absolute; inset: 0; z-index: 14; background: #06050a; overflow: hidden; display: none; font-family: 'Public Sans', sans-serif; }
+  #intro.on { display: block; }
+  #intro .ibg { position: absolute; inset: -4%; background: center 30% / cover no-repeat; opacity: 0; transition: opacity 1.2s; animation: idrift 16s ease-out forwards; }
+  @keyframes idrift { from { transform: scale(1); } to { transform: scale(1.08) translate(-2%, -1.5%); } }
+  #intro.feat .ibg { opacity: .45; }
+  #intro .ishade { position: absolute; inset: 0; background: linear-gradient(90deg, #06050a 0%, rgba(6,5,10,.85) 40%, rgba(6,5,10,.3) 100%), linear-gradient(0deg, #06050a 0%, rgba(6,5,10,0) 50%); }
+  #intro .scan { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+  #intro .logo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 800 13vh/1 'Big Shoulders', sans-serif; letter-spacing: .04em; white-space: nowrap; opacity: 0; color: var(--text); }
+  #intro .logo i { color: var(--pink); font-style: normal; }
+  #intro .logo small { display: block; text-align: center; font: 2.2vh 'Share Tech Mono', monospace; letter-spacing: .3em; color: var(--muted); margin-top: 2vh; }
+  #intro.logo-in .logo { opacity: 1; animation: iglitch .7s steps(7) 1; }
+  #intro.logo-out .logo { opacity: 0; transition: opacity .25s; }
+  @keyframes iglitch { 0% { opacity: 0; transform: translate(-50%, -50%) skewX(-20deg); text-shadow: -18px 0 var(--cyan), 18px 0 var(--pink); clip-path: inset(40% 0 35% 0); }
+    30% { opacity: 1; transform: translate(-46%, -50%); clip-path: inset(10% 0 60% 0); text-shadow: 10px 0 var(--cyan), -10px 0 var(--pink); }
+    60% { transform: translate(-53%, -50%); clip-path: inset(55% 0 5% 0); } 100% { transform: translate(-50%, -50%); clip-path: inset(0); text-shadow: none; } }
+  #intro .fbox { position: absolute; left: 7vw; top: 30vh; max-width: 62vw; opacity: 0; transform: translateY(2vh); transition: opacity .6s, transform .6s; color: var(--text); }
+  #intro.feat .fbox { opacity: 1; transform: none; }
+  #intro.leader-on .fbox { opacity: .25; }
+  #intro .fk { font: 600 2vh 'Public Sans', sans-serif; letter-spacing: .35em; color: var(--pink); text-transform: uppercase; }
+  #intro .fk::before { content: ''; display: inline-block; width: .5vh; height: 2vh; background: var(--pink); margin-right: 1.2vh; vertical-align: -.2vh; }
+  #intro .ft { font: 800 13vh/.9 'Big Shoulders', sans-serif; text-transform: uppercase; margin: 2vh 0 2.2vh; }
+  #intro.feat .ft { animation: ititle .5s steps(4) 1; }
+  @keyframes ititle { 0% { transform: translateX(-12px); text-shadow: 6px 0 var(--cyan), -6px 0 var(--pink); } 100% { transform: none; text-shadow: none; } }
+  #intro .fe { font: 600 3vh 'Public Sans', sans-serif; color: var(--pink); margin: -1vh 0 1.6vh; }
+  #intro .fm { font: 500 2.6vh 'Public Sans', sans-serif; color: rgba(236,232,241,.85); }
+  #intro .fm b { color: var(--green); font-weight: 700; }
+  #intro .leader { position: absolute; left: 50%; top: 50%; width: 30vh; height: 30vh; transform: translate(-50%, -50%); opacity: 0; transition: opacity .3s; }
+  #intro.leader-on .leader { opacity: 1; }
+  #intro .leader svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #intro .leader .n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 17vh 'Big Shoulders', sans-serif; color: var(--text); }
+  #intro .leader .n.pop { animation: ipop .9s ease-out 1; }
+  @keyframes ipop { 0% { transform: scale(1.35); color: var(--pink); text-shadow: -6px 0 var(--cyan), 6px 0 var(--pink); } 100% { transform: scale(1); } }
+  #intro.out { opacity: 0; transition: opacity .5s; }
 </style>
 </head>
 <body class="lobby">
@@ -192,6 +227,13 @@
   <div class="credit">Capri by Lachy · github.com/lachydotmcg/capri-desktop · PolyForm Noncommercial · personal use</div>
 </div>
 
+<div id="intro"><div class="ibg"></div><div class="ishade"></div>
+  <div class="logo">POCKET<i>//</i>CINEMA<small>&gt; streaming from your phone</small></div>
+  <div class="fbox"><div class="fk" id="in-k"></div><div class="ft" id="in-t"></div><div class="fe" id="in-e"></div><div class="fm" id="in-m"></div></div>
+  <div class="leader"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="rgba(236,232,241,.25)" stroke-width="1.5"/>
+    <line x1="50" y1="0" x2="50" y2="100" stroke="rgba(236,232,241,.15)" stroke-width="1"/><line x1="0" y1="50" x2="100" y2="50" stroke="rgba(236,232,241,.15)" stroke-width="1"/>
+    <circle id="in-sweep" cx="50" cy="50" r="40" fill="none" stroke="#FD004F" stroke-width="6" stroke-dasharray="251.3" stroke-dashoffset="251.3" transform="rotate(-90 50 50)"/></svg><div class="n" id="in-n"></div></div>
+  <div class="scan"></div></div>
 <div id="peek" class="off"><div class="sprite"></div><div class="b"><span class="n">CAPRI:</span> <span class="t"></span></div></div>
 
 <script>
@@ -517,6 +559,75 @@ function handle(m) {
   else if (m.type === 'react') play('grin', true);
 }
 
+
+// ---------- intro before a movie (the movie loads underneath, paused, and starts when the countdown ends) ----------
+let introOn = false, introEnd = null, introAudio = null;
+function introSound(kind) {
+  try {
+    introAudio = introAudio || new (window.AudioContext || window.webkitAudioContext)();
+    const ac = introAudio, t = ac.currentTime, g = ac.createGain(); g.connect(ac.destination);
+    if (kind === 'boom') {
+      const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(38, t + .9);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.55, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + 1.4);
+      o.connect(g); o.start(t); o.stop(t + 1.5);
+    } else {
+      const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = kind === 'go' ? 880 : 440;
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.08, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + .12);
+      o.connect(g); o.start(t); o.stop(t + .15);
+    }
+  } catch (e) {}
+}
+/** title is what the phone sends: "Movie" or "Show · S1 E2 · Episode title"; at = where it starts (s); dur = length (s) */
+function startIntro(title, art, at, dur) {
+  const el = document.getElementById('intro'), wait = ms => new Promise(r => setTimeout(r, ms));
+  const parts = String(title || '').split(' \u00B7 '), ep = parts.length >= 2 && /^S\d+ E\d+$/.test(parts[1]);
+  const name = ep ? parts[0] : String(title || '').replace(/\s*\((\d{4})\)\s*$/, ''), year = (String(title || '').match(/\((\d{4})\)\s*$/) || [])[1];
+  const kind = at > 60 ? 'resume' : ep && parts[1] !== 'S1 E1' ? 'short' : 'full';
+  const left = Math.max(0, (dur || 0) - (at || 0)), hm = s => (s >= 3600 ? Math.floor(s / 3600) + 'h ' : '') + Math.floor(s / 60) % 60 + 'm';
+  const hms = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+  const ends = left ? ` \u00B7 ends at <b>${hhmm(Date.now() + (left + (kind === 'full' ? 7.5 : 3)) * 1000)}</b>` : '';
+  document.getElementById('in-k').textContent = kind === 'resume' ? 'Picking up where you left off' : ep ? (parts[1] === 'S1 E1' ? 'Series premiere' : "Tonight's episode") : "Tonight's feature";
+  document.getElementById('in-t').textContent = name;
+  document.getElementById('in-e').textContent = ep ? parts.slice(1).join(' \u00B7 ') : '';
+  document.getElementById('in-m').innerHTML = kind === 'resume' ? `from ${hms(at)} \u00B7 ${hm(left)} left${ends}` : [year, dur ? hm(dur) : null].filter(Boolean).join(' \u00B7 ') + ends;
+  // the movie still the phone sent for the preview, else the poster
+  const hero = document.getElementById('pv-hero'), still = hero && !hero.classList.contains('soft') && hero.style.backgroundImage;
+  el.querySelector('.ibg').style.backgroundImage = still && still !== 'none' ? still : art ? `url("${art}")` : 'none';
+  document.getElementById('in-n').textContent = '';
+  const sw = document.getElementById('in-sweep'); sw.style.transition = 'none'; sw.style.strokeDashoffset = 251.3;
+  el.className = 'on'; introOn = true;
+  let stopped = false;
+  const done = new Promise(res => { introEnd = () => { if (stopped) return; stopped = true; res(); }; });
+  (async () => {
+    if (kind === 'full') {
+      await wait(150); if (stopped) return;
+      el.classList.add('logo-in'); introSound('boom');
+      await wait(1500); if (stopped) return;
+      el.classList.remove('logo-in'); el.classList.add('logo-out');
+      await wait(250); if (stopped) return;
+    }
+    el.classList.add('feat');
+    setTimeout(() => { if (!stopped) peek(kind === 'resume' ? pick(['where were we...', 'previously, on your couch:', 'back to it.']) : kind === 'short' ? pick(['next one. no breaks.', 'rolling.', 'one more. obviously.']) : pick(['lights off. phones down.', 'popcorn ready?', "shh. it's starting."])); }, 500);
+    await wait(kind === 'full' ? 2300 : 2600); if (stopped) return;
+    if (kind === 'full') {
+      el.classList.add('leader-on');
+      for (const n of [3, 2, 1]) {
+        const num = document.getElementById('in-n'); num.textContent = n; num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop');
+        sw.style.transition = 'none'; sw.style.strokeDashoffset = 251.3; void sw.getBoundingClientRect();
+        sw.style.transition = 'stroke-dashoffset 1.1s linear'; sw.style.strokeDashoffset = 0;
+        introSound(n === 1 ? 'go' : 'tick');
+        await wait(1100); if (stopped) return;
+      }
+    }
+    introEnd();
+  })();
+  return done.then(async () => {
+    el.classList.add('out'); peekEl.classList.add('off');
+    await wait(450);
+    el.className = ''; introOn = false;
+  });
+}
+const pick = a => a[Math.floor(Math.random() * a.length)];
 // ---------- Cast receiver ----------
 const preview = new URLSearchParams(location.search).has('preview');
 if (!preview && window.cast && cast.framework) {
@@ -524,11 +635,23 @@ if (!preview && window.cast && cast.framework) {
   const player = context.getPlayerManager();
   const E = cast.framework.events.EventType;
   context.addCustomMessageListener('urn:x-cast:app.pocketcinema', e => handle(e.data));
-  player.addEventListener(E.PLAYER_LOAD_COMPLETE, hideLobby);
-  player.addEventListener(E.PLAYING, hideLobby);
+  // a movie: load it paused under the intro, start it when the countdown ends (or when the phone presses play)
+  let loaded = true, introDone = true;
+  const go = () => { if (loaded && introDone) player.play(); };
+  player.setMessageInterceptor(cast.framework.messages.MessageType.LOAD, req => {
+    const media = req.media || {};
+    if (media.streamType === 'NONE' || /^image\//.test(media.contentType || '')) return req;
+    const meta = media.metadata || {}, art = meta.images && meta.images[0] && meta.images[0].url;
+    req.autoplay = false; loaded = false; introDone = false;
+    startIntro(meta.title || '', art, req.currentTime || 0, media.duration || 0).then(() => { introDone = true; go(); });
+    return req;
+  });
+  player.addEventListener(E.PLAYER_LOAD_COMPLETE, () => { hideLobby(); loaded = true; go(); });
+  player.addEventListener(E.PLAYING, () => { if (introOn && introEnd) introEnd(); hideLobby(); });
   castPlayer = player;
-  player.addEventListener(E.PAUSE, () => { peekEl.classList.add('off'); showPause(); });
-  player.addEventListener(E.PLAY, hideLobby);
+  player.addEventListener(E.PAUSE, () => { if (introOn) return; peekEl.classList.add('off'); showPause(); });
+  player.addEventListener(E.PLAY, () => { if (introOn && introEnd) introEnd(); hideLobby(); });
+  player.addEventListener(E.ERROR, () => { if (introEnd) introEnd(); });
   player.addEventListener(E.MEDIA_FINISHED, () => showEnd());
   player.addEventListener(E.ABORT, showLobby);
   player.addEventListener(E.ERROR, () => { showLobby(); play('glitch', true); say('ugh. the TV couldn\'t play that one.'); });
