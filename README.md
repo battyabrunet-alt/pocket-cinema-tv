@@ -1,8 +1,4 @@
-# Pocket Cinema TV
-
-Google Cast receiver for the Pocket Cinema phone app: it plays the movies the phone sends and shows an animated lobby with Capri.
-
-Receiver URL: https://battyabrunet-alt.github.io/pocket-cinema-tv/ (open with `?preview` in a browser to see the lobby without a Cast device).
+# tv
 
 ## Credits
 
