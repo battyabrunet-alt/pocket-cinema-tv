@@ -186,6 +186,12 @@
   #intro .fe { font: 600 3vh 'Public Sans', sans-serif; color: var(--pink); margin: -1vh 0 1.6vh; }
   #intro .fm { font: 500 2.6vh 'Public Sans', sans-serif; color: rgba(236,232,241,.85); }
   #intro .fm b { color: var(--green); font-weight: 700; }
+  #intro .fp { margin-top: 3.2vh; max-width: 36vw; padding-left: 1.6vh; border-left: .4vh solid var(--cyan); opacity: 0; transform: translateX(-1vh); transition: opacity .6s .5s, transform .6s .5s; }
+  #intro.feat .fp { opacity: 1; transform: none; }
+  #intro .fp .pk { font: 600 1.6vh 'Share Tech Mono', monospace; letter-spacing: .3em; color: var(--cyan); text-transform: uppercase; margin-bottom: .8vh; }
+  #intro .fp .pt { font: 500 2.5vh/1.45 'Public Sans', sans-serif; color: var(--text); }
+  #intro .fp .pt::before { content: 'CAPRI: '; color: var(--pink); font-weight: 700; }
+  #intro .fp:empty { display: none; }
   #intro .leader { position: absolute; left: 50%; top: 50%; width: 30vh; height: 30vh; transform: translate(-50%, -50%); opacity: 0; transition: opacity .3s; }
   #intro.leader-on .leader { opacity: 1; }
   #intro .leader svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -229,7 +235,7 @@
 
 <div id="intro"><div class="ibg"></div><div class="ishade"></div>
   <div class="logo">POCKET<i>//</i>CINEMA<small>&gt; streaming from your phone</small></div>
-  <div class="fbox"><div class="fk" id="in-k"></div><div class="ft" id="in-t"></div><div class="fe" id="in-e"></div><div class="fm" id="in-m"></div></div>
+  <div class="fbox"><div class="fk" id="in-k"></div><div class="ft" id="in-t"></div><div class="fe" id="in-e"></div><div class="fm" id="in-m"></div><div class="fp" id="in-p"></div></div>
   <div class="leader"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="rgba(236,232,241,.25)" stroke-width="1.5"/>
     <line x1="50" y1="0" x2="50" y2="100" stroke="rgba(236,232,241,.15)" stroke-width="1"/><line x1="0" y1="50" x2="100" y2="50" stroke="rgba(236,232,241,.15)" stroke-width="1"/>
     <circle id="in-sweep" cx="50" cy="50" r="40" fill="none" stroke="#FD004F" stroke-width="6" stroke-dasharray="251.3" stroke-dashoffset="251.3" transform="rotate(-90 50 50)"/></svg><div class="n" id="in-n"></div></div>
@@ -578,14 +584,14 @@ function introSound(kind) {
   } catch (e) {}
 }
 /** title is what the phone sends: "Movie" or "Show · S1 E2 · Episode title"; at = where it starts (s); dur = length (s) */
-function startIntro(title, art, at, dur) {
+function startIntro(title, art, at, dur, recap) {
   const el = document.getElementById('intro'), wait = ms => new Promise(r => setTimeout(r, ms));
   const parts = String(title || '').split(' \u00B7 '), ep = parts.length >= 2 && /^S\d+ E\d+$/.test(parts[1]);
   const name = ep ? parts[0] : String(title || '').replace(/\s*\((\d{4})\)\s*$/, ''), year = (String(title || '').match(/\((\d{4})\)\s*$/) || [])[1];
   const kind = at > 60 ? 'resume' : ep && parts[1] !== 'S1 E1' ? 'short' : 'full';
   const left = Math.max(0, (dur || 0) - (at || 0)), hm = s => (s >= 3600 ? Math.floor(s / 3600) + 'h ' : '') + Math.floor(s / 60) % 60 + 'm';
   const hms = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
-  const ends = left ? ` \u00B7 ends at <b>${hhmm(Date.now() + (left + (kind === 'full' ? 7.5 : 3)) * 1000)}</b>` : '';
+  const ends = left ? ` \u00B7 ends at <b>${hhmm(Date.now() + (left + (kind === 'full' ? 7.5 : 3) + (ep && at <= 60 && recap ? 2.5 + recap.length * .035 : 0)) * 1000)}</b>` : '';
   document.getElementById('in-k').textContent = kind === 'resume' ? 'Picking up where you left off' : ep ? (parts[1] === 'S1 E1' ? 'Series premiere' : "Tonight's episode") : "Tonight's feature";
   document.getElementById('in-t').textContent = name;
   document.getElementById('in-e').textContent = ep ? parts.slice(1).join(' \u00B7 ') : '';
@@ -593,6 +599,9 @@ function startIntro(title, art, at, dur) {
   // the movie still the phone sent for the preview, else the poster
   const hero = document.getElementById('pv-hero'), still = hero && !hero.classList.contains('soft') && hero.style.backgroundImage;
   el.querySelector('.ibg').style.backgroundImage = still && still !== 'none' ? still : art ? `url("${art}")` : 'none';
+  const prev = ep && kind !== 'resume' && recap ? recap : '';
+  const mk = (c, t) => Object.assign(document.createElement('div'), { className: c, textContent: t });
+  document.getElementById('in-p').replaceChildren(...(prev ? [mk('pk', 'Previously on ' + name), mk('pt', prev)] : []));
   document.getElementById('in-n').textContent = '';
   const sw = document.getElementById('in-sweep'); sw.style.transition = 'none'; sw.style.strokeDashoffset = 251.3;
   el.className = 'on'; introOn = true;
@@ -607,8 +616,9 @@ function startIntro(title, art, at, dur) {
       await wait(250); if (stopped) return;
     }
     el.classList.add('feat');
+    if (prev) setTimeout(() => { if (!stopped) peek(pick(['previously, on your couch:', 'quick recap, choom.', 'catch up. fast.'])); }, 500); else
     setTimeout(() => { if (!stopped) peek(kind === 'resume' ? pick(['where were we...', 'previously, on your couch:', 'back to it.']) : kind === 'short' ? pick(['next one. no breaks.', 'rolling.', 'one more. obviously.']) : pick(['lights off. phones down.', 'popcorn ready?', "shh. it's starting."])); }, 500);
-    await wait(kind === 'full' ? 2300 : 2600); if (stopped) return;
+    await wait((kind === 'full' ? 2300 : 2600) + (prev ? 2500 + prev.length * 35 : 0)); if (stopped) return;
     if (kind === 'full') {
       el.classList.add('leader-on');
       for (const n of [3, 2, 1]) {
@@ -643,7 +653,7 @@ if (!preview && window.cast && cast.framework) {
     if (media.streamType === 'NONE' || /^image\//.test(media.contentType || '')) return req;
     const meta = media.metadata || {}, art = meta.images && meta.images[0] && meta.images[0].url;
     req.autoplay = false; loaded = false; introDone = false;
-    startIntro(meta.title || '', art, req.currentTime || 0, media.duration || 0).then(() => { introDone = true; go(); });
+    startIntro(meta.title || '', art, req.currentTime || 0, media.duration || 0, meta.subtitle || '').then(() => { introDone = true; go(); });
     return req;
   });
   player.addEventListener(E.PLAYER_LOAD_COMPLETE, () => { hideLobby(); loaded = true; go(); });
