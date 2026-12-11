@@ -406,17 +406,26 @@ function say(text) {
   sayQueue.push(text); if (sayQueue.length > 2) sayQueue.shift();
   clearTimeout(queueTimer); queueTimer = setTimeout(nextLine, Math.max(0, wait));
 }
-/* In the preview she talks about the movie: a different short line every ~9 s, never the same twice in a row. */
-let talkTimer = 0, lastLine = '', previewId = '', parts = {}, movieLines = [];
+/* talk budget (as on the phone): small talk at most once per 2 min and never twice in a session */
+const CHAT_GAP = 120000, saidChat = new Set();
+let lastChat = 0;
+function chat(text, gap = CHAT_GAP) {
+  if (!text || saidChat.has(text) || Date.now() - lastChat < gap) return false;
+  saidChat.add(text); lastChat = Date.now(); say(text); return true;
+}
+const unsaid = pool => { const p = pool.filter(x => !saidChat.has(x)); return p.length ? p[Math.floor(Math.random() * p.length)] : null; };
+/* In the preview she talks about the movie: 3 of its lines at most, 25 s apart, none already said this session. */
+let talkTimer = 0, previewId = '', parts = {}, movieLines = [];
 function talk(lines) {
   clearTimeout(talkTimer);
   if (!lines.length) return;
+  let left = 3;
   const next = () => {
-    if (!sitting) return;
-    const pool = lines.filter(l => l !== lastLine);
-    lastLine = (pool.length ? pool : lines)[Math.floor(Math.random() * (pool.length || lines.length))];
-    say(lastLine);
-    talkTimer = setTimeout(next, 18000 + Math.random() * 6000);
+    if (!sitting || left <= 0) return;
+    const l = unsaid(lines);
+    if (!l) return;
+    if (chat(l, 25000)) left--;
+    talkTimer = setTimeout(next, 25000);
   };
   talkTimer = setTimeout(next, 1500);
 }
@@ -440,9 +449,8 @@ function clockLine() {
 const idleLines = ['pick one, choom.', 'popcorn\'s on you.', 'still waiting...', 'phones down later, ok?', 'i\'m bored. pick.',
   'lights. camera. you.', 'no spoilers, promise.', 'snacks first.', 'comfy yet?', 'tick tock, choom.', 'i vote the long one.',
   'blanket. now.', 'i\'ve seen worse.', 'shh. vibes.', 'is it movie o\'clock?'];
-let lastIdle = '';
 // idle chatter only on the plain lobby, never over Wrapped, the end card, goodnight, pause or a preview
-setInterval(() => { if (!lobby.classList.contains('off') && !sitting && !['wrapping', 'ending', 'sleeping', 'pausing', 'previewing'].some(c => lobby.classList.contains(c))) { const pool = idleLines.filter(l => l !== lastIdle); lastIdle = pool[Math.floor(Math.random() * pool.length)]; const c = Math.random() < 0.3 && clockLine(); say(c || lastIdle); } }, 45000);
+setInterval(() => { if (!lobby.classList.contains('off') && !sitting && !['wrapping', 'ending', 'sleeping', 'pausing', 'previewing'].some(c => lobby.classList.contains(c))) { const c = Math.random() < 0.3 && clockLine(); chat(c || unsaid(idleLines)); } }, 45000);
 setTimeout(() => { const h = new Date().getHours(); say(h >= 5 && h < 12 ? 'morning, choom. early movie?' : h >= 12 && h < 17 ? 'yo choom. matinee?' : h < 5 ? 'still up, choom? me too.' : 'yo choom. movie night?'); }, 1200);
 
 const WR_COL = ['var(--pink)', 'var(--green)', 'var(--cyan)', 'var(--yellow, #F5E000)'];
