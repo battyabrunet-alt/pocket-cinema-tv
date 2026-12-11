@@ -327,7 +327,7 @@ function placeHer() {
   const card = spots[perch.i] || spots[0];
   if (!sitting || !card) { herEl.removeAttribute('style'); bubble.removeAttribute('style'); if (sitting) herEl.style.opacity = 0; return; }
   const r = card;
-  const S = innerHeight * 0.26, x = r.left + r.width * perch.seat - 0.4 * S, y = r.top - 0.743 * S;
+  const S = innerHeight * 0.26, x = r.left + r.width * perch.seat - 0.4 * S, y = r.top - 0.775 * S; // bottom of her shorts on the card's edge
   Object.assign(herEl.style, { opacity: '', right: 'auto', bottom: 'auto', left: x + 'px', top: y + 'px', width: S + 'px', height: S + 'px' });
   if (card.title) // on the title: bubble to her right, over the picture, not over the text
     Object.assign(bubble.style, { left: (x + S * 0.72) + 'px', right: 'auto', bottom: 'auto', top: (y + S * 0.1) + 'px', maxWidth: '26vw' });
@@ -441,8 +441,9 @@ const idleLines = ['pick one, choom.', 'popcorn\'s on you.', 'still waiting...',
   'lights. camera. you.', 'no spoilers, promise.', 'snacks first.', 'comfy yet?', 'tick tock, choom.', 'i vote the long one.',
   'blanket. now.', 'i\'ve seen worse.', 'shh. vibes.', 'is it movie o\'clock?'];
 let lastIdle = '';
-setInterval(() => { if (!lobby.classList.contains('off') && !sitting) { const pool = idleLines.filter(l => l !== lastIdle); lastIdle = pool[Math.floor(Math.random() * pool.length)]; const c = Math.random() < 0.3 && clockLine(); say(c || lastIdle); } }, 45000);
-setTimeout(() => say('yo choom. movie night?'), 1200);
+// idle chatter only on the plain lobby, never over Wrapped, the end card, goodnight, pause or a preview
+setInterval(() => { if (!lobby.classList.contains('off') && !sitting && !['wrapping', 'ending', 'sleeping', 'pausing', 'previewing'].some(c => lobby.classList.contains(c))) { const pool = idleLines.filter(l => l !== lastIdle); lastIdle = pool[Math.floor(Math.random() * pool.length)]; const c = Math.random() < 0.3 && clockLine(); say(c || lastIdle); } }, 45000);
+setTimeout(() => { const h = new Date().getHours(); say(h >= 5 && h < 12 ? 'morning, choom. early movie?' : h >= 12 && h < 17 ? 'yo choom. matinee?' : h < 5 ? 'still up, choom? me too.' : 'yo choom. movie night?'); }, 1200);
 
 const WR_COL = ['var(--pink)', 'var(--green)', 'var(--cyan)', 'var(--yellow, #F5E000)'];
 function showWrapped(m) {
@@ -471,9 +472,8 @@ function showEnd(next) {
     const w = box.querySelector('.w'); w.replaceChildren();
     if (next.rating) w.append(Object.assign(document.createElement('span'), { className: 'r', textContent: '\u2605 ' + next.rating + '/10' }));
     w.append(next.why || '');
-    say('gg. that one\'s done.');
-    setTimeout(() => say('up next? ' + next.title.toLowerCase() + '. trust me.'), 7000);
-  } else say('gg. that one\'s done.');
+  }
+  // no lines of her own here: the phone sends its "gg" and "up next?" to the TV already (they came out twice)
 }
 function showNight(m) {
   sit(false); document.body.classList.add('lobby');
