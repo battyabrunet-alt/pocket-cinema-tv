@@ -95,6 +95,8 @@
   #pv-row .card { width: 14vh; aspect-ratio: 2 / 3; background: #1b1622 center / cover no-repeat; opacity: .55; transition: transform .35s, opacity .35s;
     clip-path: polygon(.8vh 0, 100% 0, 100% calc(100% - .8vh), calc(100% - .8vh) 100%, 0 100%, 0 .8vh); }
   #pv-row .card.on { width: 18vh; opacity: 1; box-shadow: inset 0 0 0 .35vh var(--pink); }
+  #trip { position: absolute; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  #her.gone { visibility: hidden; }
   #her.warp { animation: warp .45s steps(2) 1; }
   @keyframes warp { 0% { opacity: 0; filter: drop-shadow(-1.5vh 0 0 #FD004F) drop-shadow(1.5vh 0 0 #00E5FF); }
     50% { opacity: 1; filter: drop-shadow(-.8vh 0 0 #FD004F) drop-shadow(.8vh 0 0 #00E5FF); } 100% { filter: none; } }
@@ -259,6 +261,7 @@
   <div id="pausebar"><div class="k" id="pause-k">PAUSED</div><div class="t" id="pause-title"></div><div class="l" id="pause-left"></div><div id="pause-cast"></div><div class="bar"><i id="pause-bar"></i></div></div>
   <div class="brand">POCKET<i>//</i>CINEMA</div>
   <div id="her"><div class="sprite"></div></div>
+  <canvas id="trip"></canvas>
   <div id="bubble" class="off"><span class="n">CAPRI:</span> <span id="say"></span></div>
 </div>
 
@@ -274,7 +277,7 @@
 <script>
 'use strict';
 // ---------- Capri: sprite clips (frame counts / fps / fits from her project's clip table) ----------
-const FIT = { stand: [0.153, -0.055, 0.694, 1.11], perch: [0.0573, 0.0938, 0.75, 1.0], square: [0, 0, 1, 1] };
+const FIT = { stand: [0.153, -0.055, 0.694, 1.11], perch: [0.0573, 0.0938, 0.75, 1.0], square: [0, 0, 1, 1], lie: [0, 0, 0.8234, 0.5534] };
 const CLIPS = {
   idle: { src: 'sprites/idle.webp', n: 16, fps: 8 },
   blink: { src: 'sprites/blink.webp', n: 4, fps: 8 },
@@ -284,12 +287,24 @@ const CLIPS = {
   perch: { src: 'sprites/perch.webp', n: 60, fps: 30, cols: 10, fit: 'perch' },
   perchGlitch: { src: 'sprites/perch_glitch.webp', n: 10, fps: 15, fit: 'perch' },
   perchArrive: { src: 'sprites/perch_arrive.png', n: 14, fps: 15, fit: 'square' },
+  perchLeave: { src: 'sprites/perch_leave.png', n: 12, fps: 15, fit: 'square' },
+  dangle: { src: 'sprites/dangle.webp', n: 24, fps: 10 }, sleep: { src: 'sprites/sleep.webp', n: 16, fps: 6 },
+  arrive: { src: 'sprites/arrive.png', n: 14, fps: 15 }, leave: { src: 'sprites/leave.png', n: 12, fps: 15 },
+  laydown: { src: 'sprites/laydown.png', n: 60, fps: 30, fit: 'lie' }, laySleep: { src: 'sprites/laydown_sleep.png', n: 60, fps: 30, fit: 'lie' },
+  layBlink: { src: 'sprites/laydown_blink.png', n: 8, fps: 30, fit: 'lie' }, layGlitch: { src: 'sprites/laydown_glitch.png', n: 10, fps: 15, fit: 'lie' },
+  layLeave: { src: 'sprites/laydown_leave.png', n: 12, fps: 15, fit: 'lie' },
 };
-Object.values(CLIPS).forEach(c => { const i = new Image(); i.src = c.src; });
+const IMG = {};
+Object.values(CLIPS).forEach(c => { const i = new Image(); i.src = c.src; IMG[c.src] = i; });
 const herEl = document.getElementById('her');
 const sprite = document.querySelector('#her .sprite');
 let sitting = false;                 // on the preview poster
-const rest = () => sitting ? 'perch' : 'idle';
+let lastEvent = Date.now();            // last message from the phone: after 4 quiet minutes in the lobby she dozes off
+const dozing = () => lobby.classList.contains('sleeping') ||
+  (Date.now() - lastEvent > 240000 && !['off', 'previewing', 'pausing', 'wrapping'].some(c => lobby.classList.contains(c)));
+const rest = () => sitting ? (perch.pose === 'lie' ? (dozing() ? 'laySleep' : 'laydown') : 'perch') : dozing() ? 'sleep' : 'idle';
+const St = { trip: null };             // the ribbon trip in flight (used by R_)
+let drawn = null;                      // the frame on screen: her picture as she leaves
 let her = { clip: 'grin', from: performance.now(), once: true, round: -1, blink: null };
 let nextGlitch = performance.now() + 12000 + Math.random() * 12000;
 let shown = '';
@@ -299,17 +314,19 @@ function play(name, once) { her = { clip: name, from: performance.now(), once, r
 function tick(now) {
   let clip = CLIPS[her.clip];
   let index = Math.floor((now - her.from) / 1000 * clip.fps);
-  if (her.once && index >= clip.n) { play(rest(), false); index = 0; clip = CLIPS[her.clip]; }
+  if ((her.once && index >= clip.n) || (!her.once && her.clip !== rest())) { play(rest(), false); index = 0; clip = CLIPS[her.clip]; }
   if (!her.once) {
     const round = Math.floor(index / clip.n);
     if (round !== her.round) {   // a new loop: maybe a blink (or a glitchy one), as on her site
       her.round = round;
       const roll = Math.random();
-      her.blink = her.clip === 'idle' ? (roll < 0.1 ? 'blinkGlitch' : roll < 0.55 ? 'blink' : null) : null;
+      her.blink = her.clip === 'idle' ? (roll < 0.1 ? 'blinkGlitch' : roll < 0.55 ? 'blink' : null) : her.clip === 'laydown' && roll < 0.55 ? 'layBlink' : null;
     }
   }
   let name = her.clip, cell = index % clip.n;
   if (name === 'idle' && her.blink && cell >= 9 && cell < 13) { name = her.blink; cell -= 9; }
+  if (name === 'laydown' && her.blink && cell >= 45 && cell < 53) { name = her.blink; cell -= 45; }
+  drawn = { name, cell };
   const strip = CLIPS[name], key = name + ':' + cell;
   if (key !== shown) {
     shown = key;
@@ -321,8 +338,9 @@ function tick(now) {
   }
   if (now >= nextGlitch && her.clip === rest()) {
     nextGlitch = now + 12000 + Math.random() * 12000;
-    play(sitting ? 'perchGlitch' : 'glitch', true); tear();
+    if (!rest().includes('leep')) { play(!sitting ? 'glitch' : perch.pose === 'lie' ? 'layGlitch' : 'perchGlitch', true); tear(); }
   }
+  if (St.trip) R_.draw(now);
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
@@ -335,15 +353,19 @@ function placeHer() {
   const card = spots[perch.i] || spots[0];
   if (!sitting || !card) { herEl.removeAttribute('style'); bubble.removeAttribute('style'); if (sitting) herEl.style.opacity = 0; return; }
   const r = card;
-  const S = innerHeight * 0.26, x = r.left + r.width * perch.seat - 0.4 * S, y = r.top - 0.775 * S; // bottom of her shorts on the card's edge
+  const S = innerHeight * 0.26, lie = perch.pose === 'lie';
+  // perch: bottom of her shorts on the card's edge; lie: her back on the title's letters
+  const x = lie ? r.left + (r.width - 0.82 * S) * perch.seat : r.left + r.width * perch.seat - 0.4 * S, y = lie ? r.top - 0.32 * S : r.top - 0.775 * S;
   Object.assign(herEl.style, { opacity: '', right: 'auto', bottom: 'auto', left: x + 'px', top: y + 'px', width: S + 'px', height: S + 'px' });
   if (card.title) // on the title: bubble to her right, over the picture, not over the text
-    Object.assign(bubble.style, { left: (x + S * 0.72) + 'px', right: 'auto', bottom: 'auto', top: (y + S * 0.1) + 'px', maxWidth: '26vw' });
+    Object.assign(bubble.style, { left: (x + S * (lie ? 0.86 : 0.72)) + 'px', right: 'auto', bottom: 'auto', top: (y + S * 0.1) + 'px', maxWidth: '26vw' });
   else
     Object.assign(bubble.style, { left: 'auto', right: (innerWidth - x - S * 0.12) + 'px', bottom: 'auto', top: (y + S * 0.12) + 'px', maxWidth: '24vw' });
 }
 /* Which card's top edge she sits on, and where along it. Every 25-35 s she glitches over to another card's edge. */
-let perch = { i: 0, seat: 0.5 };
+let perch = { i: 0, seat: 0.5, pose: 'perch' };
+/* she lies down on the title when it's wide enough for her */
+const titleSeat = sp => sp.width >= innerHeight * 0.26 * 0.9 && Math.random() < 0.4 ? { pose: 'lie', seat: 0.8 + Math.random() * 0.2 } : { pose: 'perch', seat: 0.65 + Math.random() * 0.25 };
 /* Edges she can sit on: the title's first line of letters (cap height, not the line box), then each movie card. */
 function perchSpots() {
   const out = [];
@@ -360,24 +382,199 @@ function perchOnCurrent() {
   const spots = perchSpots();
   // she starts on the title or on the movie's card
   const i = Math.random() < 0.5 ? 0 : spots.findIndex(sp => sp.on);
-  perch = { i: Math.max(0, i), seat: spots[Math.max(0, i)] && spots[Math.max(0, i)].title ? 0.8 : 0.5 };
+  const sp = spots[Math.max(0, i)];
+  perch = Object.assign({ i: Math.max(0, i), seat: 0.5, pose: 'perch' }, sp && sp.title ? titleSeat(sp) : {});
 }
 setInterval(() => {
-  if (!sitting || her.clip !== 'perch') return;
+  if (!sitting || moving || her.clip !== rest()) return;
   const spots = perchSpots();
   if (spots.length < 2) return;
   let i; do { i = Math.floor(Math.random() * spots.length); } while (i === perch.i);
   // on the title she sits toward its right end, clear of the label above its start
-  perch = { i, seat: spots[i].title ? 0.65 + Math.random() * 0.25 : 0.3 + Math.random() * 0.4 };
-  warp(); play('perchArrive', true); placeHer();
+  const next = Object.assign({ i, seat: 0.3 + Math.random() * 0.4, pose: 'perch' }, spots[i].title ? titleSeat(spots[i]) : {});
+  moveHer(() => { perch = next; });
 }, 30000);
 function warp() { herEl.classList.remove('warp'); void herEl.offsetWidth; herEl.classList.add('warp'); }
 function sit(on) {
   if (sitting === on) return false;
-  sitting = on; warp(); placeHer();
-  play(on ? 'perchArrive' : 'grin', true);
+  moveHer(() => { sitting = on; }, on ? null : 'grin');
   return true;
 }
+/* ---------- moving: her site's ribbon trip (as on the phone and laptop), or a glitch jump if there's nothing to ribbon from ---------- */
+let moving = false;
+const poseNow = () => sitting ? perch.pose : 'stand';
+function ballOf() {
+  const b = herEl.getBoundingClientRect(), S = b.width, pose = poseNow();
+  return pose === 'perch' ? { x: b.left + S * (.4323 + 5.97 / 384), y: b.top + S * (.5938 + 12.34 / 384) } : { x: b.left + .5 * S, y: b.top + S * (pose === 'lie' ? .3 : .5) };
+}
+/** Applies [change] (where she goes) and gets her there; [then] is a clip to play once she's there. */
+function moveHer(change, then) {
+  const b = herEl.getBoundingClientRect(), visible = !lobby.classList.contains('off') && b.width > 0 && getComputedStyle(herEl).opacity !== '0' && !moving;
+  const fromS = b.width, from = visible && ballOf(), pic = visible && drawn && R_.picture(drawn, { x: b.left, y: b.top }, fromS);
+  change(); placeHer();
+  const arrive = () => { const p = poseNow(); return p === 'stand' ? 'arrive' : p === 'perch' ? 'perchArrive' : 'layGlitch'; };
+  if (!from || !R_.ready() || matchMedia('(prefers-reduced-motion: reduce)').matches) { warp(); play(then || arrive(), true); return; }
+  moving = true; herEl.classList.add('gone');
+  const toS = () => herEl.getBoundingClientRect().width || fromS;
+  const tr = R_.trip(from, () => ballOf(), Math.max(toS(), fromS * .6), pic);
+  tr.shown.then(() => {
+    herEl.classList.remove('gone');
+    const c = arrive(); if (c === 'layGlitch') play(c, true); else { play(c, true); her.from -= Math.floor(CLIPS[c].n * .7) / CLIPS[c].fps * 1000; }
+    if (then) setTimeout(() => play(then, true), 500);
+  });
+  tr.done.then(() => { moving = false; });
+  setTimeout(() => { if (moving) { moving = false; herEl.classList.remove('gone'); St.trip = null; } }, 3500);
+}
+const tripCv = document.getElementById('trip'), tripCx = tripCv.getContext('2d');
+/* ---------- the ribbon trip (her site's ribbons.js, by way of the app's Ribbons.kt) ---------- */
+const R_ = (() => {
+  const PINK = '#FD004F', GREEN = '#01F76D';
+  const STR = [[1, 1.00, 0.00, 0.52, 2.4, 0.0, 1.00, 1.5, 0.85, 0.15, 0, 0, 90], [0, 0.28, 0.04, 0.46, 3.1, 2.2, 0.82, 1.8, 0.60, -0.5, 0.12, -0.08, 0],
+    [1, 0.78, 0.09, 0.46, 1.9, 4.1, 0.70, 1.3, 0.70, 0.6, -0.16, 0.1, 70], [0, 0.22, 0.13, 0.55, 2.7, 1.1, 1.14, 1.6, 0.90, -0.2, 0.05, 0.12, 0],
+    [1, 0.60, 0.17, 0.43, 2.2, 3.2, 0.90, 1.2, 0.62, -0.7, 0.1, 0.05, 50], [0, 0.20, 0.21, 0.40, 3.4, 5.4, 0.58, 2.0, 0.75, 0.9, -0.08, -0.1, 0]]
+    .map(a => ({ hair: !!a[0], wide: a[1], leaves: a[2], lasts: a[3], twists: a[4], around: a[5], coil: a[6], turns: a[7], squash: a[8], tilt: a[9], offX: a[10], offY: a[11], flecks: a[12] }));
+  const GATHER = .24, DRAWN = 1 / 24, HANDOFF = 5 * DRAWN, DRAWINGS = ['b18', 'b16', 'b14', 'b12', 'b10', 'e9', 'e7', 'e5', 'e3'], FRAME_IN_CELL = 2048 * .335, POINTS = 48;
+  const CELLS = { f1: 0, f3: 1, f5: 2, f7: 3, f9: 4, b10: 5, b12: 6, b14: 7, b16: 8, b18: 9, e3: 10, e5: 11, e7: 12, e9: 13 }, COLS = 5, CELL_W = 962, CELL_H = 864;
+  const CROP = [0, 124, 1924, 1728], BALL = [1015, 1004], FULL = 2048;
+  const wisp = new Image(); wisp.src = 'sprites/wisp.webp';
+  const clamp = x => Math.min(1, Math.max(0, x)), smooth = x0 => { const x = clamp(x0); return x * x * (3 - 2 * x); };
+  function hash(seed, i) { let v = Math.imul(seed ^ Math.imul(i, 0x9E3779B1 | 0), 0x85EBCA6B | 0); v ^= v >>> 15; v = Math.imul(v, 0xC2B2AE35 | 0); v ^= v >>> 13; return (v >>> 0) / 2147483648 - 1; }
+  function wave(seed, x) { const w = Math.floor(x), p = x - w, a = hash(seed, w), b = hash(seed, w + 1); return a + (b - a) * p * p * (3 - 2 * p); }
+  function seeded(s) { return () => { s = (s + 0x6D2B79F5) | 0; let v = Math.imul(s ^ (s >>> 15), 1 | s); v = ((v + Math.imul(v ^ (v >>> 7), 61 | v)) | 0) ^ v; return ((v ^ (v >>> 14)) >>> 0) / 4294967296; }; }
+  const leaving = t => 1 - smooth((t - .02) / .16);
+  const along = (since, lasts) => since <= 0 ? Math.max(-1, since / lasts) : since < 1 ? Math.pow(since, 1.3) : 1;
+  function wound(m, turn, i, at, t, loop) {
+    const st = STR[i], size = loop * st.coil, ang = -Math.PI / 2 + turn * at * Math.PI * 2 * st.turns;
+    const far = size * (1 - .45 * at) * (1 + .2 * wave(820 + i * 13, at * 3 + t * .6)), x = Math.cos(ang) * far, y = Math.sin(ang) * far * st.squash;
+    const c = Math.cos(st.tilt * turn), s = Math.sin(st.tilt * turn);
+    return { x: m.x + st.offX * size * turn + x * c - y * s, y: m.y + st.offY * size + x * s + y * c };
+  }
+  function shapes(tr, t, from, to) {
+    const out = [], loop = tr.body * .3, half = loop * .164, dx = to.x - from.x, dy = to.y - from.y, distance = Math.hypot(dx, dy);
+    const turn = (tr.seed & 1) === 0 ? 1 : -1, exit = -turn, side = Math.abs(dx) >= 1 ? Math.sign(dx) : exit;
+    const pull = Math.max(loop * .9, distance * .33), hook = exit === side ? pull : loop * .9, rise = Math.min(distance * .22, tr.body * 1.1);
+    STR.forEach((st, i) => {
+      const grown = 1 - Math.pow(1 - clamp((t - st.leaves * GATHER) / (GATHER * (1 - st.leaves))), 3);
+      const since = (t - GATHER) / tr.travel - st.leaves, head = since > 0 ? since : -st.lasts * (1 - grown), tail = Math.max(-st.lasts, head - st.lasts);
+      const start = along(tail, st.lasts), end = along(head, st.lasts);
+      if (end - start < .004) return;
+      const off = wound(from, turn, i, 0, t, loop), on = { x: to.x + st.offX * loop, y: to.y + st.offY * loop };
+      const lt = st.tilt * turn, dt = st.tilt * side;
+      const p1x = off.x + exit * Math.cos(lt) * hook, p1y = off.y + exit * Math.sin(lt) * hook, p2x = on.x - side * Math.cos(dt) * pull, p2y = on.y - side * Math.sin(dt) * pull;
+      const line = [], wide = [];
+      for (let n = 0; n <= POINTS; n++) {
+        const u = n / POINTS, p = start + (end - start) * u;
+        if (p <= 0) line.push(wound(from, turn, i, Math.min(1, -p), t, loop));
+        else {
+          const q = 1 - p;
+          let x = q * q * q * off.x + 3 * q * q * p * p1x + 3 * q * p * p * p2x + p * p * p * on.x;
+          let y = q * q * q * off.y + 3 * q * q * p * p1y + 3 * q * p * p * p2y + p * p * p * on.y - rise * 16 * p * p * q * q;
+          const loose = smooth(p / .12) * (1 - smooth((p - .72) / .28)), wind = st.around + p * 7.5 - t * 2.2, apart = loop * .5 * loose;
+          x += (Math.cos(wind) + wave(700 + i * 11, p * 3.1 + t * .9) * .6 + wave(720 + i * 7, p * 1.4 + t * .5) * .6) * apart;
+          y += (Math.sin(wind) * .7 + wave(705 + i * 11, p * 3.1 + t * .9) * .5 + wave(725 + i * 7, p * 1.4 + t * .5) * .45) * apart;
+          line.push({ x, y });
+        }
+        const flat = Math.abs(Math.sin(Math.PI * (u * st.twists + st.around + t * 1.1)));
+        const ends = Math.pow(Math.min(1, u * 3.2), .8) * Math.pow(Math.min(1, (1 - u) * 6), .7);
+        wide.push(n === 0 || n === POINTS ? 0 : half * st.wide * (.16 + .84 * Math.pow(flat, .9)) * ends);
+      }
+      const flecks = [];
+      for (let f = 0; f < st.flecks; f++) {
+        const u = .08 + .86 * (hash(900 + i, f) * .5 + .5), n = Math.min(POINTS - 1, Math.floor(u * POINTS)), part = u * POINTS - n;
+        const girth = wide[n] + (wide[n + 1] - wide[n]) * part;
+        if (girth < 1.2) continue;
+        const nx = line[n].y - line[n + 1].y, ny = line[n + 1].x - line[n].x, size = Math.hypot(nx, ny);
+        if (size < .001) continue;
+        const across = hash(950 + i, f) * .72 * girth;
+        flecks.push([line[n].x + (line[n + 1].x - line[n].x) * part + nx / size * across, line[n].y + (line[n + 1].y - line[n].y) * part + ny / size * across,
+          Math.max(.6, Math.min(2.4, girth * .14 * (.6 + Math.abs(hash(970 + i, f))))), .5 + .45 * Math.abs(hash(990 + i, f))]);
+      }
+      out.push({ hair: st.hair, line, wide, flecks });
+    });
+    return out;
+  }
+  function fill(cx, sh) {
+    const line = sh.line, n = line.length, right = [];
+    cx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)];
+      let nx = a.y - b.y, ny = b.x - a.x, size = Math.hypot(nx, ny);
+      if (size < .0001) { nx = 0; ny = 0; size = 1; }
+      const half = sh.wide[i] > 0 ? Math.max(sh.wide[i], .4) : 0;
+      const lx = line[i].x + nx / size * half, ly = line[i].y + ny / size * half;
+      if (i === 0) cx.moveTo(lx, ly); else cx.lineTo(lx, ly);
+      right.push([line[i].x - nx / size * half, line[i].y - ny / size * half]);
+    }
+    for (let i = n - 1; i >= 0; i--) cx.lineTo(right[i][0], right[i][1]);
+    cx.closePath(); cx.fillStyle = sh.hair ? PINK : GREEN; cx.fill();
+    for (const f of sh.flecks) { cx.globalAlpha = f[3] > .72 ? .9 : .6; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(f[0], f[1], f[2], 0, 7); cx.fill(); }
+    cx.globalAlpha = 1;
+  }
+  /** her picture as she leaves, in slices that slide apart with her green and red split either side, and a few bars */
+  function sliced(cx, tr, t) {
+    const pic = tr.picture; if (!pic) return;
+    const shown = leaving(t); if (shown <= .01) return;
+    const glitch = Math.min(1, .35 + t / .1), scale = tr.size / 240, w = pic.w, h = pic.h, shift = 4 * scale * glitch;
+    const rnd = seeded(tr.seed + Math.floor(t * 30) * 7919), iw = pic.plain.width, ih = pic.plain.height;
+    let top = 0;
+    while (top < h) {
+      const tall = Math.min(h - top, Math.max(3, Math.floor(h * (.03 + rnd() * .13))));
+      const off = rnd() < 1 / 3 ? (rnd() * 2 - 1) * 18 * scale * glitch : 0;
+      const sy = Math.min(ih - 1, Math.max(0, Math.floor(top / h * ih))), sh = Math.min(ih - sy, Math.max(1, Math.floor(tall / h * ih)));
+      for (const [img, x, a] of [[pic.green, off - shift, shown * .6 * glitch], [pic.pink, off + shift, shown * .6 * glitch], [pic.plain, off, shown]]) {
+        cx.globalAlpha = clamp(a); cx.drawImage(img, 0, sy, iw, sh, pic.x + x, pic.y + top, w, Math.max(1, tall));
+      }
+      top += tall;
+    }
+    const bars = ['#fff', GREEN, PINK, PINK];
+    for (let k = 0; k < Math.round(5 * glitch); k++) {
+      const y = pic.y + h * (.1 + rnd() * .8), wide = w * (.25 + rnd() * .5), x = pic.x + w * (.5 + (rnd() - .5) * .5) - wide / 2;
+      cx.globalAlpha = 210 / 255 * shown; cx.fillStyle = bars[Math.min(bars.length - 1, Math.floor(rnd() * bars.length))];
+      cx.fillRect(x, y, wide, Math.max(2, (1 + Math.floor(rnd() * 3)) * scale));
+    }
+    cx.globalAlpha = 1;
+  }
+  /** one of Qewiw's drawings, centred on the middle of its ribbon ball; mirrored so she faces right */
+  function drawing(cx, name, at, size) {
+    const idx = CELLS[name], k = size / FULL, s = wisp.naturalWidth / 4810;
+    cx.save(); cx.translate(at.x, 0); cx.scale(-1, 1); cx.translate(-at.x, 0);
+    cx.drawImage(wisp, (idx % COLS) * CELL_W * s, Math.floor(idx / COLS) * CELL_H * s, (CELL_W - 1) * s, (CELL_H - 1) * s,
+      at.x + (CROP[0] - BALL[0]) * k, at.y + (CROP[1] - BALL[1]) * k, CROP[2] * k, CROP[3] * k);
+    cx.restore();
+  }
+  function tinted(src, color) { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height); return c; }
+  return {
+    ready: () => wisp.complete && wisp.naturalWidth > 0,
+    /** the frame she's showing as she leaves, and where it was drawn */
+    picture(d, box, S) {
+      const c = CLIPS[d.name], img = IMG[c.src]; if (!img || !img.naturalWidth) return null;
+      const cols = c.cols || c.n, rows = Math.ceil(c.n / cols), cw = img.naturalWidth / cols, ch = img.naturalHeight / rows, [l, t, w, h] = FIT[c.fit || 'stand'];
+      const plain = document.createElement('canvas'); plain.width = Math.max(1, Math.round(w * S)); plain.height = Math.max(1, Math.round(h * S));
+      plain.getContext('2d').drawImage(img, (d.cell % cols) * cw, Math.floor(d.cell / cols) * ch, cw, ch, 0, 0, plain.width, plain.height);
+      return { plain, green: tinted(plain, GREEN), pink: tinted(plain, PINK), x: box.x + l * S, y: box.y + t * S, w: w * S, h: h * S };
+    },
+    trip(from, to, S, picture) {
+      const travel = Math.min(.42, Math.max(.22, .2 + Math.hypot(to().x - from.x, to().y - from.y) / 5200));
+      const tr = { from, to, size: S, body: S * .85, travel, picture, seed: (Math.random() * 0x7fffffff) | 0, start: performance.now(), shownSent: false };
+      tr.landing = GATHER + travel; tr.length = GATHER + travel + Math.max(DRAWINGS.length * DRAWN, travel * .7);
+      tr.shown = new Promise(r => tr.onShown = r); tr.done = new Promise(r => tr.onDone = r);
+      St.trip = tr; return tr;
+    },
+    draw(now) {
+      const tr = St.trip, dpr = devicePixelRatio || 1;
+      if (tripCv.width !== Math.round(innerWidth * dpr) || tripCv.height !== Math.round(innerHeight * dpr)) { tripCv.width = Math.round(innerWidth * dpr); tripCv.height = Math.round(innerHeight * dpr); }
+      const cx = tripCx; cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, tripCv.width, tripCv.height); cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const t = (now - tr.start) / 1000, to = tr.to();
+      sliced(cx, tr, t);
+      for (const sh of shapes(tr, t, tr.from, to)) fill(cx, sh);
+      const since = t - tr.landing, d = since < 0 ? -1 : Math.floor(since / DRAWN);
+      if (d >= 0 && d < DRAWINGS.length) drawing(cx, DRAWINGS[d], to, FRAME_IN_CELL * tr.size / 384);
+      if (!tr.shownSent && since >= HANDOFF) { tr.shownSent = true; tr.onShown(); }
+      if (t >= tr.length) { St.trip = null; tr.onShown(); tr.onDone(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, tripCv.width, tripCv.height); }
+    },
+  };
+})();
+
 addEventListener('resize', placeHer);
 
 // ---------- Lobby text ----------
@@ -605,6 +802,7 @@ function peek(text) {
 function handle(m) {
   if (typeof m === 'string') { try { m = JSON.parse(m); } catch { return; } }
   if (!m || !m.type) return;
+  lastEvent = Date.now();
   // anything that changes the screen ends Wrapped
   if (!['wrapped', 'say', 'react', 'img', 'peek'].includes(m.type)) lobby.classList.remove('wrapping');
   if (m.type === 'wrapped') { showWrapped(m); return; }
@@ -658,8 +856,9 @@ function handle(m) {
     hero.classList.add('soft');                 // blurred poster until the movie still arrives
     hero.style.backgroundImage = cur && cur.thumb ? `url("${cur.thumb}")` : 'none';
     parts = {};
-    perchOnCurrent();
-    if (!sit(true)) { warp(); play('perchGlitch', true); }   // already sitting: glitch over to the new movie
+    // pick her spot on the new screen, then ribbon there (from her corner, or from where she sat for the last movie)
+    const was = { ...perch }; perchOnCurrent(); const goTo = perch; perch = was;
+    moveHer(() => { perch = goTo; sitting = true; });
     placeHer(); setTimeout(placeHer, 400);
     titleTear(pt);
     movieLines = (m.lines || []).slice();
@@ -677,7 +876,7 @@ function handle(m) {
   } else if (m.type === 'say' && m.text) say(m.text);
   else if (m.type === 'end') showEnd(m.next);
   else if (m.type === 'night') showNight(m);
-  else if (m.type === 'react') play('grin', true);
+  else if (m.type === 'react') play(!sitting ? ['grin', 'dangle', 'glitch'][Math.floor(Math.random() * 3)] : perch.pose === 'lie' ? 'layGlitch' : 'perchGlitch', true);
   else if (m.type === 'intermission') interOffer = Date.now() + 120e3;
 }
 
