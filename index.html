@@ -19,8 +19,8 @@
     position: absolute; inset: 0;
   }
   body.lobby cast-media-player { visibility: hidden; }
-  #lobby { position: absolute; inset: 0; z-index: 10; transition: opacity .5s; font-family: 'Share Tech Mono', monospace; }
-  #lobby.off { opacity: 0; pointer-events: none; }
+  #lobby { position: absolute; inset: 0; z-index: 10; transition: opacity .5s, visibility 0s; font-family: 'Share Tech Mono', monospace; }
+  #lobby.off { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .5s, visibility 0s linear .5s; }
   #backdrop { position: absolute; inset: 0; background: center / cover no-repeat; opacity: .28; filter: saturate(.7); }
   /* living lobby: silent, blurred bits of your own movies behind the lobby */
   #reel { position: absolute; left: -4vh; top: -4vh; width: calc(100% + 8vh); height: calc(100% + 8vh); object-fit: cover; pointer-events: none;
@@ -312,6 +312,8 @@ let shown = '';
 function play(name, once) { her = { clip: name, from: performance.now(), once, round: -1, blink: null }; }
 
 function tick(now) {
+  // during the movie the lobby is hidden: don't animate her behind the video (the Chromecast stalls on it)
+  if (lobby.classList.contains('off') && !St.trip) { setTimeout(() => requestAnimationFrame(tick), 400); return; }
   let clip = CLIPS[her.clip];
   let index = Math.floor((now - her.from) / 1000 * clip.fps);
   if ((her.once && index >= clip.n) || (!her.once && her.clip !== rest())) { play(rest(), false); index = 0; clip = CLIPS[her.clip]; }
