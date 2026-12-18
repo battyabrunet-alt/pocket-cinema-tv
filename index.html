@@ -100,6 +100,9 @@
   body.lite #backdrop { filter: none; }
   body.lite #reel { display: none; }
   body.lite #her.warp { animation: none; }
+  body.lite #her { transition: opacity .3s; }
+  #her.fade { opacity: 0 !important; }
+  body.lite #lobby.sleeping #her { filter: none; }
   body.lite #pv-row { display: none; }
   body.still #intro, body.still #intro * { animation: none !important; transition: none !important; }   /* she stands in her corner here instead of perching on it */
   @keyframes drift { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.09) translate(-2%, -1.5%); } }
@@ -332,6 +335,11 @@ const CLIPS = {
   layLeave: { src: 'sprites/laydown_leave.png', n: 12, fps: 15, fit: 'lie' },
 };
 const IMG = {};
+/* light mode: one small picture per pose (sprites/still, ~0.5 MB decoded each) instead of her big sheets (up to ~26 MB each) */
+const STILL_OF = { idle: 'idle', blink: 'idle', blinkGlitch: 'idle', arrive: 'idle', leave: 'idle', grin: 'grin', glitch: 'glitch', dangle: 'dangle', sleep: 'sleep',
+  perch: 'perch', perchArrive: 'perch', perchLeave: 'perch', perchGlitch: 'perchGlitch',
+  laydown: 'laydown', layBlink: 'laydown', layLeave: 'laydown', laySleep: 'laySleep', layGlitch: 'layGlitch' };
+const stillClip = name => { const k = STILL_OF[name] || 'idle'; return { src: 'sprites/still/' + k + '.png', n: 1, fit: CLIPS[k].fit }; };
 /* Weak sticks (Chromecast without Google TV, ~512 MB): light mode. ?lite tries it in a browser. */
 const LITE = (/CrKey/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) || new URLSearchParams(location.search).has('lite');
 if (LITE) document.body.classList.add('lite');
@@ -340,7 +348,7 @@ let STILL = LITE; if (STILL) document.body.classList.add('still');   // light mo
 if (!LITE) Object.values(CLIPS).forEach(c => { const i = new Image(); i.src = c.src; IMG[c.src] = i; });
 const herEl = document.getElementById('her');
 const sprite = document.querySelector('#her .sprite');
-let sitting = false;                 // on the preview poster
+let sitting = false;                 // on a spot of the screen (title, poster, bar...); false = standing in her corner
 let lastEvent = Date.now();            // last message from the phone: after 4 quiet minutes in the lobby she dozes off
 const dozing = () => lobby.classList.contains('sleeping') ||
   (Date.now() - lastEvent > 240000 && !['off', 'previewing', 'pausing', 'wrapping'].some(c => lobby.classList.contains(c)));
@@ -351,7 +359,14 @@ let her = { clip: 'grin', from: performance.now(), once: true, round: -1, blink:
 let nextGlitch = performance.now() + 12000 + Math.random() * 12000;
 let shown = '';
 
-function play(name, once) { her = { clip: name, from: performance.now(), once, round: -1, blink: null }; }
+/* she has no seated grin or dangle: seated, her standing clips become the sitting / lying ones (else she'd float above her spot) */
+const SEATED = { perch: { idle: 'perch', blink: 'perch', grin: 'perch', sleep: 'perch', arrive: 'perchArrive', leave: 'perchLeave', glitch: 'perchGlitch', dangle: 'perchGlitch' },
+  lie: { idle: 'laydown', blink: 'laydown', grin: 'laydown', sleep: 'laySleep', arrive: 'layGlitch', leave: 'layLeave', glitch: 'layGlitch', dangle: 'layGlitch',
+    perch: 'laydown', perchArrive: 'layGlitch', perchGlitch: 'layGlitch', perchLeave: 'layLeave' } };
+function play(name, once) {
+  if (sitting) name = SEATED[perch.pose][name] || name;
+  her = { clip: name, from: performance.now(), once, round: -1, blink: null };
+}
 
 function tick(now) {
   // during the movie the lobby is hidden: don't animate her behind the video (the Chromecast stalls on it)
@@ -371,11 +386,11 @@ function tick(now) {
     }
   }
   let name = her.clip, cell = index % clip.n;
-  if (STILL) cell = 0;   // light mode: one still picture per mood, no running animation
+  if (STILL) cell = 0;   // light mode: one still picture per pose, no running animation
   if (!STILL && name === 'idle' && her.blink && cell >= 9 && cell < 13) { name = her.blink; cell -= 9; }
   if (!STILL && name === 'laydown' && her.blink && cell >= 45 && cell < 53) { name = her.blink; cell -= 45; }
   drawn = { name, cell };
-  const strip = CLIPS[name], key = name + ':' + cell;
+  const strip = STILL ? stillClip(name) : CLIPS[name], key = strip.src + ':' + cell;
   if (key !== shown) {
     shown = key;
     if (!IMG[strip.src]) { const i = new Image(); i.src = strip.src; IMG[strip.src] = i; }   // light mode loads sheets as she uses them
@@ -400,53 +415,90 @@ function placeHer() {
   const bubble = document.getElementById('bubble');
   const spots = perchSpots();
   const card = spots[perch.i] || spots[0];
-  if (!sitting || !card) { herEl.removeAttribute('style'); bubble.removeAttribute('style'); if (sitting) herEl.style.opacity = 0; return; }
+  if (!sitting || !card) { herEl.removeAttribute('style'); bubble.removeAttribute('style'); return; }
   const r = card;
-  const S = innerHeight * 0.26, lie = perch.pose === 'lie';
+  const S = SZ(), lie = perch.pose === 'lie';
   // perch: bottom of her shorts on the card's edge; lie: her back on the title's letters
   const x = lie ? r.left + (r.width - 0.82 * S) * perch.seat : r.left + r.width * perch.seat - 0.4 * S, y = lie ? r.top - 0.32 * S : r.top - 0.775 * S;
   Object.assign(herEl.style, { opacity: '', right: 'auto', bottom: 'auto', left: x + 'px', top: y + 'px', width: S + 'px', height: S + 'px' });
-  if (card.title) // on the title: bubble to her right, over the picture, not over the text
+  if (card.title || x < innerWidth * 0.45) // on a title or on the left half: bubble to her right (on the screen, not over the text)
     Object.assign(bubble.style, { left: (x + S * (lie ? 0.86 : 0.72)) + 'px', right: 'auto', bottom: 'auto', top: (y + S * 0.1) + 'px', maxWidth: '26vw' });
   else
     Object.assign(bubble.style, { left: 'auto', right: (innerWidth - x - S * 0.12) + 'px', bottom: 'auto', top: (y + S * 0.12) + 'px', maxWidth: '24vw' });
 }
 /* Which card's top edge she sits on, and where along it. Every 25-35 s she glitches over to another card's edge. */
 let perch = { i: 0, seat: 0.5, pose: 'perch' };
-/* she lies down on the title when it's wide enough for her */
-const titleSeat = sp => sp.width >= innerHeight * 0.26 * 0.9 && Math.random() < 0.4 ? { pose: 'lie', seat: 0.8 + Math.random() * 0.2 } : { pose: 'perch', seat: 0.65 + Math.random() * 0.25 };
-/* Edges she can sit on: the title's first line of letters (cap height, not the line box), then each movie card. */
+/* Edges she can sit or lie on, on whatever the TV shows now: titles (the top of their first line of letters), posters, the pause bar. */
+const SZ = () => innerHeight * 0.26;
+function screenNow() {
+  const c = lobby.classList;
+  return c.contains('off') ? 'off' : c.contains('wrapping') ? 'wrap' : c.contains('previewing') ? 'preview' : c.contains('pausing') ? 'pause'
+    : c.contains('sleeping') ? 'night' : c.contains('ending') ? 'end' : 'lobby';
+}
 function perchSpots() {
-  const out = [];
-  const w = document.querySelector('#pvtitle .w');
-  const line = w && w.getClientRects()[0];
-  if (line && line.width) {
-    const fs = parseFloat(getComputedStyle(document.getElementById('pvtitle')).fontSize);
-    out.push({ left: line.left, width: line.width, top: line.top + fs * 0.06, title: true });
-  }
-  document.querySelectorAll('#pv-row .card').forEach(c => { const r = c.getBoundingClientRect(); out.push({ left: r.left, width: r.width, top: r.top, on: c.classList.contains('on') }); });
-  return out;
+  const out = [], S = SZ();
+  const shows = el => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
+  // a text: the first line of its letters (cap height, not the line box)
+  const text = (sel, extra) => {
+    const el = document.querySelector(sel); if (!shows(el) || !el.textContent.trim()) return;
+    const rg = document.createRange(); rg.selectNodeContents(el);
+    const line = rg.getClientRects()[0]; if (!line || line.width < S * 0.5) return;
+    const fs = parseFloat(getComputedStyle(el).fontSize);
+    out.push(Object.assign({ left: line.left, width: line.width, top: line.top + fs * 0.06, title: true }, extra));
+  };
+  const box = (sel, extra) => document.querySelectorAll(sel).forEach(el => {
+    if (!shows(el)) return; const r = el.getBoundingClientRect(); if (r.width < S * 0.3) return;
+    out.push(Object.assign({ left: r.left, width: r.width, top: r.top, on: el.classList.contains('on') }, extra));
+  });
+  const sc = screenNow();
+  if (sc === 'preview') { text('#pvtitle .w'); box('#pv-row .card'); }
+  else if (sc === 'lobby') { text('#title .w'); text('#gal .ft'); box('#gal .fp', { on: true }); box('#gal .pst'); }
+  else if (sc === 'pause') { text('#pause-title'); box('#pausebar .bar', { flat: true }); }
+  else if (sc === 'end') { text('#end .big'); box('#end-next.on .poster', { on: true }); }
+  else if (sc === 'night') { text('#night .t', { bed: true }); }
+  // she has to fit above the edge (lying needs less room: titles near the top of the TV get her lying), and stay on screen
+  return out.filter(sp => (sp.top - 0.8 * S > 0 || (sp.top - 0.36 * S > 0 && sp.width >= S * 0.9)) && sp.top < innerHeight - 4 && sp.left < innerWidth - S * 0.3 && sp.left + sp.width > S * 0.3);
 }
-function perchOnCurrent() {
-  const spots = perchSpots();
-  // she starts on the title or on the movie's card
-  const i = Math.random() < 0.5 ? 0 : spots.findIndex(sp => sp.on);
-  const sp = spots[Math.max(0, i)];
-  perch = Object.assign({ i: Math.max(0, i), seat: 0.5, pose: 'perch' }, sp && sp.title ? titleSeat(sp) : {});
+/* where on spot [sp] she goes: lies on wide things now and then (always in bed), sits otherwise; on titles toward the right, clear of the label above */
+function seatOn(sp, i) {
+  const S = SZ(), wide = sp.width >= S * 0.9;
+  if (sp.bed || (sp.flat && wide) || sp.top - 0.8 * S <= 0) return { i, pose: 'lie', seat: 0.4 + Math.random() * 0.5 };
+  if (wide && Math.random() < (sp.title ? 0.35 : 0.2)) return { i, pose: 'lie', seat: sp.title ? 0.8 + Math.random() * 0.2 : Math.random() };
+  return { i, pose: 'perch', seat: sp.title ? 0.65 + Math.random() * 0.25 : 0.3 + Math.random() * 0.4 };
 }
+/** A new screen: she goes to a spot on it (the movie's own poster or the title first), or to her corner if it has none. */
+let reseatT = 0;
+function reseat(then) {
+  clearTimeout(reseatT);
+  reseatT = setTimeout(() => {             // after the screen has laid out
+    if (screenNow() === 'off') return;
+    const spots = perchSpots();
+    if (!spots.length) { if (sitting) moveHer(() => { sitting = false; }, then); else if (then) play(then, true); return; }
+    const first = spots.map((sp, i) => [sp, i]).filter(([sp]) => sp.on || sp.title);
+    const [sp, i] = (first.length ? first : spots.map((sp, i) => [sp, i]))[Math.floor(Math.random() * (first.length || spots.length))];
+    const next = seatOn(sp, i);
+    moveHer(() => { perch = next; sitting = true; }, then);
+    nextHop = Date.now() + 40000 + Math.random() * 30000;
+  }, 120);
+}
+/* now and then (every 40-70 s) she moves to another spot on the same screen; not while asleep */
+let nextHop = Date.now() + 45000;
 setInterval(() => {
-  if (!sitting || moving || her.clip !== rest()) return;
+  if (Date.now() < nextHop || moving || her.clip !== rest() || dozing() || screenNow() === 'off') return;
+  nextHop = Date.now() + 40000 + Math.random() * 30000;
   const spots = perchSpots();
+  if (!spots.length) return;
+  if (!sitting) { reseat(); return; }
   if (spots.length < 2) return;
   let i; do { i = Math.floor(Math.random() * spots.length); } while (i === perch.i);
-  // on the title she sits toward its right end, clear of the label above its start
-  const next = Object.assign({ i, seat: 0.3 + Math.random() * 0.4, pose: 'perch' }, spots[i].title ? titleSeat(spots[i]) : {});
+  const next = seatOn(spots[i], i);
   moveHer(() => { perch = next; });
-}, 30000);
+}, 2000);
 function warp() { herEl.classList.remove('warp'); void herEl.offsetWidth; herEl.classList.add('warp'); }
-function sit(on) {
-  if (sitting === on) return false;
-  moveHer(() => { sitting = on; }, on ? null : 'grin');
+function sit(on, then) {
+  if (on) { reseat(then); return true; }
+  if (!sitting) return false;
+  moveHer(() => { sitting = false; }, then || 'grin');
   return true;
 }
 /* ---------- moving: her site's ribbon trip (as on the phone and laptop), or a glitch jump if there's nothing to ribbon from ---------- */
@@ -460,6 +512,12 @@ function ballOf() {
 function moveHer(change, then) {
   const b = herEl.getBoundingClientRect(), visible = !lobby.classList.contains('off') && b.width > 0 && getComputedStyle(herEl).opacity !== '0' && !moving;
   const fromS = b.width, from = visible && ballOf(), pic = visible && drawn && R_.picture(drawn, { x: b.left, y: b.top }, fromS);
+  if (LITE) {   // weak stick: fade out, move, fade in (opacity only)
+    if (moving) { change(); placeHer(); return; }
+    moving = true; herEl.classList.add('fade');
+    setTimeout(() => { change(); placeHer(); play(then || rest(), !!then); requestAnimationFrame(() => herEl.classList.remove('fade')); moving = false; }, visible ? 320 : 0);
+    return;
+  }
   change(); placeHer();
   const arrive = () => { const p = poseNow(); return p === 'stand' ? 'arrive' : p === 'perch' ? 'perchArrive' : 'layGlitch'; };
   if (!from || !R_.ready() || matchMedia('(prefers-reduced-motion: reduce)').matches) { warp(); play(then || arrive(), true); return; }
@@ -722,10 +780,10 @@ function showWrapped(m) {
   w.querySelector('.n').textContent = (i + 1) + ' / ' + n + '  \u00B7  swipe on your phone';
   play(i % 2 ? 'glitch' : 'grin', true);
 }
-function showLobby() { sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing', 'pausing', 'sleeping'); document.getElementById('cmd').textContent = 'TONIGHT ON POCKET CINEMA'; }
+function showLobby() { reseat(); document.body.classList.add('lobby'); lobby.classList.remove('off', 'ending', 'previewing', 'pausing', 'sleeping'); document.getElementById('cmd').textContent = 'TONIGHT ON POCKET CINEMA'; }
 function hideLobby() { reelStop(true); document.body.classList.remove('lobby'); lobby.classList.add('off'); lobby.classList.remove('previewing', 'pausing', 'sleeping'); sitting = false; placeHer(); }
 function showEnd(next) {
-  sit(false); document.body.classList.add('lobby'); lobby.classList.remove('off', 'previewing', 'pausing'); lobby.classList.add('ending'); play('grin', true);
+  document.body.classList.add('lobby'); lobby.classList.remove('off', 'previewing', 'pausing'); lobby.classList.add('ending'); reseat('grin');
   const box = document.getElementById('end-next');
   box.classList.toggle('on', !!(next && next.title));
   if (next && next.title) {
@@ -738,11 +796,11 @@ function showEnd(next) {
   // no lines of her own here: the phone sends its "gg" and "up next?" to the TV already (they came out twice)
 }
 function showNight(m) {
-  sit(false); document.body.classList.add('lobby');
+  document.body.classList.add('lobby');
   lobby.classList.remove('off', 'previewing', 'pausing', 'ending'); lobby.classList.add('sleeping');
   document.getElementById('night-l').textContent = m.title ? `${m.title} \u00B7 ${m.saved ? 'saved at ' + m.saved : 'saved'}. Resume it tomorrow on your phone.` : '';
   document.getElementById('night-s').textContent = `Stopped at ${hhmm(Date.now())}. The TV can go off now.`;
-  warp(); play('blink', true);
+  reseat();   // she lies down on GOODNIGHT
   say('night, choom. lights out.');
 }
 /* Living lobby: while the plain lobby waits, 20-second silent bits of random movies from the phone play blurred behind it.
@@ -793,9 +851,7 @@ function showPause() {
     movieCast.forEach(c => { const d = document.createElement('div'); d.textContent = c.actor + ' \u00B7 '; d.append(Object.assign(document.createElement('b'), { textContent: c.role })); pc.append(d); });
   }
   document.getElementById('pause-bar').style.width = (at / dur * 100).toFixed(1) + '%';
-  sitting = false; placeHer();
-  lobby.classList.remove('off', 'previewing', 'ending', 'sleeping'); lobby.classList.add('pausing');
-  warp(); play('grin', true);
+  lobby.classList.remove('off', 'previewing', 'ending', 'sleeping'); lobby.classList.add('pausing'); reseat('grin');
   // paused right after she offered an intermission (phone sends { type: 'intermission' }): a 10-min break, counted down
   const k = document.getElementById('pause-k'); k.textContent = 'PAUSED';
   if (interOffer > Date.now()) { interOffer = 0; interEnd = Date.now() + 600e3; }
@@ -934,10 +990,7 @@ function handle(m) {
     parts = {};
     // pick her spot on the new screen, then ribbon there (from her corner, or from where she sat for the last movie)
     // light mode: she stays in her corner (perching uses her biggest sheets); she just reacts
-    if (LITE) play('grin', true); else {
-    const was = { ...perch }; perchOnCurrent(); const goTo = perch; perch = was;
-    moveHer(() => { perch = goTo; sitting = true; });
-    }
+    reseat();
     placeHer(); setTimeout(placeHer, 400);
     titleTear(pt);
     movieLines = (m.lines || []).slice();
