@@ -72,6 +72,8 @@
   body.lite #pv-hero.soft { filter: none; opacity: .3; }
   body.lite #backdrop { filter: none; }
   body.lite #reel { display: none; }
+  body.lite #her.warp { animation: none; }
+  body.lite #pv-row { display: none; }   /* she stands in her corner here instead of perching on it */
   @keyframes drift { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.09) translate(-2%, -1.5%); } }
   #pv-shade { position: absolute; inset: 0;
     background: linear-gradient(90deg, #0b0914 0%, rgba(11,9,20,.94) 28%, rgba(11,9,20,.45) 52%, rgba(11,9,20,0) 72%),
@@ -451,7 +453,7 @@ const R_ = (() => {
   const GATHER = .24, DRAWN = 1 / 24, HANDOFF = 5 * DRAWN, DRAWINGS = ['b18', 'b16', 'b14', 'b12', 'b10', 'e9', 'e7', 'e5', 'e3'], FRAME_IN_CELL = 2048 * .335, POINTS = 48;
   const CELLS = { f1: 0, f3: 1, f5: 2, f7: 3, f9: 4, b10: 5, b12: 6, b14: 7, b16: 8, b18: 9, e3: 10, e5: 11, e7: 12, e9: 13 }, COLS = 5, CELL_W = 962, CELL_H = 864;
   const CROP = [0, 124, 1924, 1728], BALL = [1015, 1004], FULL = 2048;
-  const wisp = new Image(); wisp.src = 'sprites/wisp.webp';
+  const wisp = new Image(); if (!LITE) wisp.src = 'sprites/wisp.webp';   // light mode: no ribbon trips (this sheet alone is ~50 MB decoded)
   const clamp = x => Math.min(1, Math.max(0, x)), smooth = x0 => { const x = clamp(x0); return x * x * (3 - 2 * x); };
   function hash(seed, i) { let v = Math.imul(seed ^ Math.imul(i, 0x9E3779B1 | 0), 0x85EBCA6B | 0); v ^= v >>> 15; v = Math.imul(v, 0xC2B2AE35 | 0); v ^= v >>> 13; return (v >>> 0) / 2147483648 - 1; }
   function wave(seed, x) { const w = Math.floor(x), p = x - w, a = hash(seed, w), b = hash(seed, w + 1); return a + (b - a) * p * p * (3 - 2 * p); }
@@ -872,8 +874,11 @@ function handle(m) {
     hero.style.backgroundImage = cur && cur.thumb ? `url("${cur.thumb}")` : 'none';
     parts = {};
     // pick her spot on the new screen, then ribbon there (from her corner, or from where she sat for the last movie)
+    // light mode: she stays in her corner (perching uses her biggest sheets); she just reacts
+    if (LITE) play('grin', true); else {
     const was = { ...perch }; perchOnCurrent(); const goTo = perch; perch = was;
     moveHer(() => { perch = goTo; sitting = true; });
+    }
     placeHer(); setTimeout(placeHer, 400);
     titleTear(pt);
     movieLines = (m.lines || []).slice();
