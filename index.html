@@ -55,6 +55,33 @@
     font-size: 2.6vh; transition: opacity .3s; }
   #bubble.off { opacity: 0; }
   #bubble .n { color: var(--pink); }
+  /* gallery lobby (the phone sends your movies): the featured one big, then a row of posters; nothing moves */
+  #gal { display: none; position: absolute; left: 6vw; top: 15vh; right: calc(8vw + 40vh); font-family: 'Public Sans', sans-serif; }
+  #lobby.gallery #gal { display: block; }
+  #lobby.gallery > #title, #lobby.gallery > #sub, #lobby.gallery > #blurb { display: none; }
+  #lobby.previewing #gal, #lobby.ending #gal, #lobby.wrapping #gal { display: none; }
+  #lobby.gallery #bubble { bottom: auto; top: 20vh; right: 8vw; max-width: 40vh; }
+  #gal .feat { display: flex; gap: 3.5vh; height: 38vh; }
+  #gal .fp { flex: none; height: 100%; aspect-ratio: 2 / 3; background: #1b1622 center / cover no-repeat; border-radius: .8vh; box-shadow: 0 0 0 .35vh var(--pink); }
+  #gal .fi { min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+  #gal .fk { font: 2.3vh 'Share Tech Mono', monospace; color: var(--green); letter-spacing: .12em; text-transform: uppercase; }
+  #gal .ft { font: 800 9vh/.92 'Big Shoulders', 'Arial Narrow', sans-serif; text-transform: uppercase; margin-top: 1vh;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #gal .fs { font: 2.5vh 'Share Tech Mono', monospace; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-top: 1.4vh; }
+  #gal .fb { font-size: 2.3vh; line-height: 1.45; color: rgba(236,232,241,.78); margin-top: 1.2vh; max-width: 62ch;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  #gal .bar { width: 36vh; height: .7vh; margin-top: 2vh; border-radius: .35vh; background: rgba(236,232,241,.16); overflow: hidden; }
+  #gal .bar i { display: block; height: 100%; background: var(--pink); }
+  #gal .lbl { margin-top: 5vh; font: 2.1vh 'Share Tech Mono', monospace; color: var(--muted); letter-spacing: .14em; }
+  /* one row: tiles that don't fit wrap onto a hidden second line, so no poster is ever cut in half */
+  #gal .row { display: flex; flex-wrap: wrap; gap: 0 1.8vh; margin-top: 1.6vh; height: 31vh; overflow: hidden; }
+  #gal .tile { flex: none; width: 16vh; height: 31vh; }
+  #gal .pst { position: relative; aspect-ratio: 2 / 3; background: #1b1622 center / cover no-repeat; border-radius: .6vh; overflow: hidden; }
+  #gal .pst .pr { position: absolute; left: 0; bottom: 0; height: .6vh; background: var(--pink); }
+  #gal .pst .nw { position: absolute; left: .8vh; top: .8vh; padding: .2vh .6vh; border-radius: .3vh; background: var(--green); color: var(--ink);
+    font: 700 1.5vh 'Share Tech Mono', monospace; letter-spacing: .08em; }
+  #gal .tt { margin-top: .9vh; font-weight: 600; font-size: 2vh; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #gal .ty { margin-top: .2vh; font: 1.7vh 'Share Tech Mono', monospace; color: var(--muted); }
   #end { position: absolute; inset: 0; display: none; }
   #lobby.ending .title, #lobby.ending .sub, #lobby.ending .blurb { display: none; }
   #lobby.ending #end { display: block; }
@@ -250,6 +277,8 @@
   <div class="title" id="title"><span class="p"></span><span class="c"></span><span class="w"></span></div>
   <div class="sub" id="sub">Pick a movie on your phone</div>
   <div class="blurb" id="blurb"></div>
+  <div id="gal"><div class="feat"><div class="fp"></div><div class="fi"><div class="fk"></div><div class="ft"></div><div class="fs"></div><div class="fb"></div><div class="bar"><i></i></div></div></div>
+    <div class="lbl"></div><div class="row"></div></div>
   <div id="preview">
     <div id="pv-hero"></div>
     <div id="pv-shade"></div>
@@ -819,6 +848,29 @@ function peek(text) {
    { type: 'end' }                           the end screen
    { type: 'react' }                         a grin
    { type: 'wrapped', i, n, kicker, big, sub, line, accent, poster }   one Capri Wrapped stats card (poster: data: URL or "") */
+/* Gallery lobby: m = the lobby message (featured title/sub/blurb, poster, watched 0-1 when it's half watched);
+   g = [{ id, t: title, y: year or S1 E2, p: poster URL, pr: watched 0-1, new }] in the phone's order. */
+function gallery(m, g) {
+  const el = (t, c, x) => Object.assign(document.createElement(t), { className: c || '', textContent: x || '' });
+  const gal = document.getElementById('gal'), q = c => gal.querySelector(c), started = typeof m.watched === 'number';
+  q('.fp').style.backgroundImage = m.poster ? `url("${m.poster}")` : 'none';
+  q('.fk').textContent = started ? 'Continue watching' : "Capri's pick tonight";
+  q('.ft').textContent = m.title || '';
+  q('.fs').textContent = (m.sub || '').replace(/ \/\/ /g, ' \u00B7 ');
+  q('.fb').textContent = m.blurb || '';
+  q('.bar').style.display = started ? '' : 'none';
+  q('.bar i').style.width = started ? Math.round(m.watched * 100) + '%' : '0';
+  const rest = g.filter(it => it.p !== m.poster);
+  q('.lbl').textContent = 'YOUR MOVIES // ' + g.length;
+  q('.row').replaceChildren(...rest.map(it => {
+    const tile = el('div', 'tile'), p = el('div', 'pst');
+    p.style.backgroundImage = `url("${it.p}")`;
+    if (it.pr) { const b = el('i', 'pr'); b.style.width = Math.round(it.pr * 100) + '%'; p.append(b); }
+    if (it.new) p.append(el('b', 'nw', 'NEW'));
+    tile.append(p, el('div', 'tt', it.t), el('div', 'ty', it.y || ''));
+    return tile;
+  }));
+}
 function handle(m) {
   if (typeof m === 'string') { try { m = JSON.parse(m); } catch { return; } }
   if (!m || !m.type) return;
@@ -834,7 +886,10 @@ function handle(m) {
     if (m.capri) setTimeout(() => say(m.capri), 900);
     document.getElementById('backdrop').style.backgroundImage = m.backdrop ? `url("${m.backdrop}")` : 'none';
     if (m.reel) { reel = m.reel.slice().sort(() => Math.random() - .5); reelIdx = 0; reelFails = 0; }
-    document.getElementById('cmd').textContent = m.title ? 'CONTINUE WATCHING' : 'TONIGHT ON POCKET CINEMA';
+    const g = Array.isArray(m.gallery) && m.gallery.length ? m.gallery : null;
+    lobby.classList.toggle('gallery', !!g);
+    if (g) gallery(m, g);
+    document.getElementById('cmd').textContent = m.title && !g ? 'CONTINUE WATCHING' : 'TONIGHT ON POCKET CINEMA';
     play('grin', true); tear();
   } else if (m.type === 'peek') {
     if (lobby.classList.contains('off')) peek(m.text || ''); else say(m.text || '');
@@ -874,7 +929,8 @@ function handle(m) {
     const hero = document.getElementById('pv-hero');
     const cur = items.find(it => it.id === m.id);
     hero.classList.add('soft');                 // blurred poster until the movie still arrives
-    hero.style.backgroundImage = cur && cur.thumb ? `url("${cur.thumb}")` : 'none';
+    // the small phone thumbnail looks bad stretched over a TV; light mode waits dark for the real still
+    hero.style.backgroundImage = cur && cur.thumb && !LITE ? `url("${cur.thumb}")` : 'none';
     parts = {};
     // pick her spot on the new screen, then ribbon there (from her corner, or from where she sat for the last movie)
     // light mode: she stays in her corner (perching uses her biggest sheets); she just reacts
