@@ -73,7 +73,8 @@
   body.lite #backdrop { filter: none; }
   body.lite #reel { display: none; }
   body.lite #her.warp { animation: none; }
-  body.lite #pv-row { display: none; }   /* she stands in her corner here instead of perching on it */
+  body.lite #pv-row { display: none; }
+  body.still #intro, body.still #intro * { animation: none !important; transition: none !important; }   /* she stands in her corner here instead of perching on it */
   @keyframes drift { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.09) translate(-2%, -1.5%); } }
   #pv-shade { position: absolute; inset: 0;
     background: linear-gradient(90deg, #0b0914 0%, rgba(11,9,20,.94) 28%, rgba(11,9,20,.45) 52%, rgba(11,9,20,0) 72%),
@@ -305,6 +306,7 @@ const IMG = {};
 /* Weak sticks (Chromecast without Google TV, ~512 MB): light mode. ?lite tries it in a browser. */
 const LITE = (/CrKey/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) || new URLSearchParams(location.search).has('lite');
 if (LITE) document.body.classList.add('lite');
+let STILL = LITE; if (STILL) document.body.classList.add('still');   // light mode: Capri as a still picture per mood and a plain intro (the 'perf' meter message can switch it, to compare)
 // all her sheets decoded take well over 100 MB: on a weak stick they load when she uses them
 if (!LITE) Object.values(CLIPS).forEach(c => { const i = new Image(); i.src = c.src; IMG[c.src] = i; });
 const herEl = document.getElementById('her');
@@ -340,8 +342,9 @@ function tick(now) {
     }
   }
   let name = her.clip, cell = index % clip.n;
-  if (name === 'idle' && her.blink && cell >= 9 && cell < 13) { name = her.blink; cell -= 9; }
-  if (name === 'laydown' && her.blink && cell >= 45 && cell < 53) { name = her.blink; cell -= 45; }
+  if (STILL) cell = 0;   // light mode: one still picture per mood, no running animation
+  if (!STILL && name === 'idle' && her.blink && cell >= 9 && cell < 13) { name = her.blink; cell -= 9; }
+  if (!STILL && name === 'laydown' && her.blink && cell >= 45 && cell < 53) { name = her.blink; cell -= 45; }
   drawn = { name, cell };
   const strip = CLIPS[name], key = name + ':' + cell;
   if (key !== shown) {
@@ -353,12 +356,12 @@ function tick(now) {
       backgroundImage: `url("${strip.src}")`, backgroundSize: `${cols * 100}% ${rows * 100}%`,
       backgroundPosition: `${cols > 1 ? (cell % cols) / (cols - 1) * 100 : 0}% ${rows > 1 ? Math.floor(cell / cols) / (rows - 1) * 100 : 0}%` });
   }
-  if (now >= nextGlitch && her.clip === rest()) {
+  if (!STILL && now >= nextGlitch && her.clip === rest()) {
     nextGlitch = now + 12000 + Math.random() * 12000;
     if (!rest().includes('leep')) { play(!sitting ? 'glitch' : perch.pose === 'lie' ? 'layGlitch' : 'perchGlitch', true); tear(); }
   }
   if (St.trip) R_.draw(now);
-  if (LITE && !St.trip) setTimeout(() => requestAnimationFrame(tick), 70); else requestAnimationFrame(tick);   // ~14 fps is plenty for her
+  if (LITE && !St.trip) setTimeout(() => requestAnimationFrame(tick), STILL ? 250 : 70); else requestAnimationFrame(tick);   // light mode: a still needs only 4 checks a second
 }
 requestAnimationFrame(tick);
 
@@ -925,7 +928,7 @@ function startIntro(title, art, at, dur, recap) {
   if (partN) title = String(title).replace(/ \u00B7 Part \d+$/, '');
   const parts = String(title || '').split(' \u00B7 '), ep = parts.length >= 2 && /^S\d+ E\d+$/.test(parts[1]);
   const name = ep ? parts[0] : String(title || '').replace(/\s*\((\d{4})\)\s*$/, ''), year = (String(title || '').match(/\((\d{4})\)\s*$/) || [])[1];
-  const kind = at > 60 ? 'resume' : partN || (ep && parts[1] !== 'S1 E1') ? 'short' : 'full';
+  const kind = at > 60 ? 'resume' : (STILL || partN || (ep && parts[1] !== 'S1 E1')) ? 'short' : 'full';   // light mode: no logo/countdown
   const left = Math.max(0, (dur || 0) - (at || 0)), hm = s => (s >= 3600 ? Math.floor(s / 3600) + 'h ' : '') + Math.floor(s / 60) % 60 + 'm';
   const hms = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
   const ends = left ? ` \u00B7 ends at <b>${hhmm(Date.now() + (left + (kind === 'full' ? 7.5 : 3) + (ep && at <= 60 && recap ? 2.5 + recap.length * .035 : 0)) * 1000)}</b>` : '';
@@ -975,13 +978,25 @@ function startIntro(title, art, at, dur, recap) {
   });
 }
 const pick = a => a[Math.floor(Math.random() * a.length)];
+/* Meter for testing on weak sticks: { type: 'perf', ms, still? } counts the frames drawn for ms (default 4000) and answers
+   { type: 'perf', fps, worst (longest gap between frames, ms), still, lite }. 'still' switches the light-mode still Capri on/off first. */
+function perf(d, reply) {
+  if (typeof d.still === 'boolean') { STILL = d.still; document.body.classList.toggle('still', STILL); shown = ''; }
+  const ms = d.ms || 4000, t0 = performance.now(); let n = 0, last = t0, worst = 0;
+  const f = now => { n++; worst = Math.max(worst, now - last); last = now; if (now - t0 < ms) requestAnimationFrame(f); else reply({ type: 'perf', fps: Math.round(n * 1000 / (now - t0)), worst: Math.round(worst), still: STILL, lite: LITE }); };
+  requestAnimationFrame(f);
+}
 // ---------- Cast receiver ----------
 const preview = new URLSearchParams(location.search).has('preview');
 if (!preview && window.cast && cast.framework) {
   const context = cast.framework.CastReceiverContext.getInstance();
   const player = context.getPlayerManager();
   const E = cast.framework.events.EventType;
-  context.addCustomMessageListener('urn:x-cast:app.pocketcinema', e => handle(e.data));
+  context.addCustomMessageListener('urn:x-cast:app.pocketcinema', e => {
+    let d = e.data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch { d = null; } }
+    if (d && d.type === 'perf') return perf(d, r => context.sendCustomMessage('urn:x-cast:app.pocketcinema', e.senderId, r));
+    handle(e.data);
+  });
   // a movie: load it paused under the intro, start it when the countdown ends (or when the phone presses play)
   let loaded = true, introDone = true;
   const go = () => { if (loaded && introDone) player.play(); };
