@@ -1092,13 +1092,179 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 function perf(d, reply) {
   if (typeof d.still === 'boolean') { STILL = d.still; document.body.classList.toggle('still', STILL); shown = ''; }
   const ms = d.ms || 4000, t0 = performance.now(); let n = 0, last = t0, worst = 0;
-  const f = now => { n++; worst = Math.max(worst, now - last); last = now; if (now - t0 < ms) requestAnimationFrame(f); else reply({ type: 'perf', fps: Math.round(n * 1000 / (now - t0)), worst: Math.round(worst), still: STILL, lite: LITE }); };
+  const f = now => { n++; worst = Math.max(worst, now - last); last = now; if (now - t0 < ms) requestAnimationFrame(f); else reply({ type: 'perf', fps: Math.round(n * 1000 / (now - t0)), worst: Math.round(worst), still: STILL, lite: LITE, dolby: dolStats() }); };
   requestAnimationFrame(f);
 }
+// ---------- Dolby sound the TV can't play ----------
+/* Most movies have only Dolby (AC-3 / E-AC-3) sound. A Chromecast doesn't decode it: it passes it to the TV over HDMI,
+   and a TV that won't take it (some friends'/hotel TVs) stays silent. Then this page does what the laptop page does:
+   the phone sends the track's frames as they are in the file (LOAD customData.dolby.url + start in ms; each frame is
+   [length: 4 bytes][time in µs: 8 bytes][frame]), FFmpeg's decoder (ac3/, WebAssembly) turns them into sound, folded to
+   stereo here, and Web Audio plays it on the movie's clock. customData.dolby.force decodes even when the TV could
+   (for tests; the movie's own sound is muted then). Too slow a stick: it gives up and says so. */
+const DOL_AHEAD = 10, DOL_SCHED = 1.5, DOL_DRIFT = 0.15, DOL_SLOW = 0.7;
+const Dol = { on: false, url: '', fam: '', mute: false, gen: 0, q: [], to: 0, from: 0, out: null, anchor: null, abort: null, dec: null, el: null,
+  decMs: 0, audioS: 0, late: 0, said: false };
+let dolMod = null, castCtx = null, dolTimer = 0;
+const dolLoad = () => dolMod || (dolMod = import('./ac3/decode-eac3.js').catch(e => { dolMod = null; throw e; }));
+const dolCtx = () => introAudio || (introAudio = new (window.AudioContext || window.webkitAudioContext)());
+/** To the phone (its Cast diary): what the TV can do and what the page does about it. */
+const dolTell = o => { try { if (castCtx) castCtx.sendCustomMessage('urn:x-cast:app.pocketcinema', undefined, Object.assign({ type: 'dolby' }, o)); } catch (e) {} };
+// the movie's <video> is inside the Cast player: catch it when it starts, to read its clock and mute it in tests
+const mPlay = HTMLMediaElement.prototype.play;
+HTMLMediaElement.prototype.play = function () {
+  if (this instanceof HTMLVideoElement && this !== reelEl) { Dol.el = this; if (Dol.on && Dol.mute) this.muted = true; }
+  return mPlay.apply(this, arguments);
+};
+/** Can the TV play this Dolby sound itself (the Chromecast asks the TV over HDMI)? */
+function tvDolby(fam) {
+  const c = fam === 'eac3' ? 'ec-3' : 'ac-3';
+  let cdt = null, mse = null;
+  try { if (castCtx && castCtx.canDisplayType) cdt = !!castCtx.canDisplayType('audio/mp4', c); } catch (e) {}
+  try { mse = !!(window.MediaSource && MediaSource.isTypeSupported(`audio/mp4; codecs="${c}"`)); } catch (e) {}
+  return { can: cdt !== null ? cdt : !!mse, cdt, mse };
+}
+/** The movie's clock: its <video> once caught, else the Cast player's. */
+function dolV() {
+  const el = Dol.el;
+  if (el && el.src) return { t: el.currentTime, paused: el.paused, rate: el.playbackRate || 1, ready: el.readyState >= 3 && !el.seeking };
+  const p = castPlayer, st = p ? p.getPlayerState() : '';
+  return { t: p ? p.getCurrentTimeSec() : 0, paused: st !== 'PLAYING', rate: (p && p.getPlaybackRate && p.getPlaybackRate()) || 1, ready: st === 'PLAYING' };
+}
+const dolNow = () => { const t = dolV().t; return t > 0 ? t : Dol.from; };
+function dolStart(d, at) {
+  dolStop();
+  if (!d || !d.url || !window.WebAssembly || !window.ReadableStream) return false;
+  try { const ctx = dolCtx(); if (!Dol.out) { Dol.out = ctx.createGain(); Dol.out.connect(ctx.destination); } } catch (e) { return false; }
+  Object.assign(Dol, { on: true, url: d.url, fam: d.fam, mute: !!d.force, decMs: 0, audioS: 0, late: 0 });
+  if (Dol.mute && Dol.el) Dol.el.muted = true;
+  if (dolCtx().state === 'suspended') dolCtx().resume().catch(() => {});
+  dolTimer = setInterval(dolPump, 250);
+  dolFetch(at || 0);
+  return true;
+}
+function dolStop() {
+  if (Dol.el && Dol.mute) Dol.el.muted = false;
+  Dol.on = false; Dol.mute = false; Dol.gen++;
+  clearInterval(dolTimer);
+  if (Dol.abort) Dol.abort.abort();
+  Dol.abort = null; dolSilence(); Dol.q = []; Dol.anchor = null;
+  if (Dol.dec) { try { Dol.dec.free(); } catch (e) {} Dol.dec = null; }
+}
+function dolSilence() { for (const b of Dol.q) if (b.node) { try { b.node.stop(); } catch (e) {} b.node.disconnect(); b.node = null; } }
+async function dolFetch(t) {
+  const gen = ++Dol.gen;
+  if (Dol.abort) Dol.abort.abort();
+  dolSilence(); Dol.q = []; Dol.to = t; Dol.from = t;
+  const ab = Dol.abort = new AbortController();
+  try {
+    const mod = await dolLoad();
+    if (gen !== Dol.gen) return;
+    if (Dol.dec) { try { Dol.dec.free(); } catch (e) {} }
+    const dec = Dol.dec = await mod.decoder();
+    const r = await fetch(Dol.url + Math.max(0, Math.floor(t * 1000)), { cache: 'no-store', signal: ab.signal });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const rd = r.body.getReader();
+    let buf = new Uint8Array(0), pend = null, lastEnd = null, slice = performance.now();
+    const flush = () => { if (pend) { dolPush(pend); lastEnd = pend.t + pend.len / pend.rate; pend = null; } };
+    const full = () => Dol.q.length && Dol.to - dolNow() > DOL_AHEAD;
+    // enough sound ahead: wait (nothing more is read meanwhile, so the phone waits on the connection)
+    const enough = async () => { while (gen === Dol.gen && full()) await new Promise(r => setTimeout(r, 400)); };
+    for (;;) {
+      await enough();
+      if (gen !== Dol.gen) return;
+      const { done, value } = await rd.read();
+      if (gen !== Dol.gen) return;
+      if (done) break;
+      if (buf.length) { const j = new Uint8Array(buf.length + value.length); j.set(buf); j.set(value, buf.length); buf = j; } else buf = value;
+      let p = 0;
+      while (buf.length - p >= 12) {
+        if (full()) { dolPump(); await enough(); if (gen !== Dol.gen) return; }
+        // the stick also has a movie to show: hand the page back every 30 ms of decoding
+        if (performance.now() - slice > 30) { await new Promise(r => setTimeout(r, 0)); if (gen !== Dol.gen) return; slice = performance.now(); }
+        const dv = new DataView(buf.buffer, buf.byteOffset + p, 12), len = dv.getUint32(0);
+        if (buf.length - p - 12 < len) break;
+        const pts = Number(dv.getBigInt64(4)) / 1e6, t0 = performance.now(), out = dec.decode(buf.subarray(p + 12, p + 12 + len));
+        Dol.decMs += performance.now() - t0;
+        p += 12 + len;
+        const ch = out.channelData;
+        if (!ch.length || !ch[0].length) continue;
+        const rate = out.sampleRate;
+        Dol.audioS += ch[0].length / rate;
+        if (Dol.audioS > 20 && Dol.decMs / (Dol.audioS * 1000) > DOL_SLOW) { // can't keep up next to the picture: give up
+          dolTell({ error: 'too slow', load: +(Dol.decMs / (Dol.audioS * 1000)).toFixed(2) });
+          dolStop(); say("this stick is too slow to decode the dolby sound. sorry."); return;
+        }
+        // frames run on from the last one unless the file's time jumps (its millisecond times alone would leave clicks)
+        if (pend && (pend.rate !== rate || pend.ch.length !== ch.length || Math.abs(pts - (pend.t + pend.len / rate)) > 0.05)) flush();
+        if (!pend) pend = { t: lastEnd !== null && Math.abs(pts - lastEnd) <= 0.05 ? lastEnd : pts, rate, ch: ch.map(() => []), len: 0 };
+        ch.forEach((c, i) => pend.ch[i].push(c));
+        pend.len += ch[0].length;
+        if (pend.len / rate >= 0.5) flush();
+      }
+      buf = buf.slice(p);
+      dolPump();
+    }
+    flush(); dolPump();
+  } catch (e) {
+    if (gen !== Dol.gen || e.name === 'AbortError') return;
+    dolTell({ error: String(e && e.message || e).slice(0, 120) });
+    dolStop();
+    say("couldn't decode the dolby sound on this TV.");
+  }
+}
+/** Half a second of sound into the queue, folded to stereo (WAV order: L R C LFE Ls Rs ...; the LFE is left out). */
+function dolPush(p) {
+  const join = parts => { const o = new Float32Array(p.len); let k = 0; for (const x of parts) { o.set(x, k); k += x.length; } return o; };
+  const ch = p.ch.map(join), n = ch.length, g = Math.SQRT1_2, L = ch[0], R = n > 1 ? ch[1] : ch[0];
+  const mix = (a, b) => { for (let i = 0; i < p.len; i++) { L[i] += g * a[i]; R[i] += g * b[i]; } };
+  if (n >= 3) mix(ch[2], ch[2]);                                   // centre
+  if (n === 4) mix(ch[3], ch[3]);                                  // one surround
+  if (n === 5) mix(ch[3], ch[4]);                                  // surround pair, no LFE
+  for (let k = 4; n >= 6 && k + 1 < n; k += 2) mix(ch[k], ch[k + 1]); // surround (and back) pairs after the LFE
+  const buf = dolCtx().createBuffer(2, p.len, p.rate);
+  buf.copyToChannel(L, 0); buf.copyToChannel(R, 1);
+  Dol.q.push({ t: p.t, buf, node: null, done: false });
+  Dol.to = p.t + buf.duration;
+}
+/** Hands the next second or so of sound to Web Audio, on the movie's clock; re-lines up if they drift apart. */
+function dolPump() {
+  if (!Dol.on || !Dol.anchor) return;
+  const ctx = dolCtx(), now = ctx.currentTime, v = dolV(), media = Dol.anchor.media + (now - Dol.anchor.ctx) * v.rate;
+  if (Math.abs(media - v.t) > DOL_DRIFT) return dolAnchor();
+  for (const b of Dol.q) {
+    if (b.node || b.done) continue;
+    if (b.t > media + DOL_SCHED) break;
+    if (b.t + b.buf.duration <= media) { b.done = true; continue; }
+    const when = Dol.anchor.ctx + (b.t - Dol.anchor.media) / v.rate;
+    const s = ctx.createBufferSource();
+    s.buffer = b.buf; s.playbackRate.value = v.rate; s.connect(Dol.out);
+    if (when >= now) s.start(when); else { s.start(now, (now - when) * v.rate); if (b.t > Dol.anchor.media && now - when > 0.05) Dol.late++; } // late = sound that came too late (not the cut-in after a seek)
+    b.node = s;
+  }
+  while (Dol.q.length > 1 && Dol.q[0].t + Dol.q[0].buf.duration < media - 2) { const b = Dol.q.shift(); if (b.node) b.node.disconnect(); }
+}
+function dolAnchor() {
+  dolSilence(); Dol.q.forEach(b => { b.done = false; });
+  const v = dolV();
+  if (!Dol.on || v.paused || !v.ready) { Dol.anchor = null; return; }
+  if (dolCtx().state === 'suspended') dolCtx().resume().catch(() => {});
+  Dol.anchor = { ctx: dolCtx().currentTime + 0.03, media: v.t + 0.03 * v.rate };
+  dolPump();
+}
+function dolSeek() {
+  if (!Dol.on) return;
+  dolSilence(); Dol.anchor = null;
+  const t = dolV().t;
+  // outside what's already here: ask the phone from the new spot
+  if (!Dol.q.length || t < Dol.q[0].t - 0.05 || t > Dol.to + 1) dolFetch(t);
+}
+const dolStats = () => Dol.on ? { fam: Dol.fam, load: Dol.audioS ? +(Dol.decMs / (Dol.audioS * 1000)).toFixed(3) : null,
+  ahead: +(Dol.to - dolNow()).toFixed(1), late: Dol.late, anchored: !!Dol.anchor, el: !!Dol.el, muted: !!(Dol.el && Dol.el.muted) } : null;
 // ---------- Cast receiver ----------
 const preview = new URLSearchParams(location.search).has('preview');
 if (!preview && window.cast && cast.framework) {
-  const context = cast.framework.CastReceiverContext.getInstance();
+  const context = castCtx = cast.framework.CastReceiverContext.getInstance();
   const player = context.getPlayerManager();
   const E = cast.framework.events.EventType;
   context.addCustomMessageListener('urn:x-cast:app.pocketcinema', e => {
@@ -1111,7 +1277,15 @@ if (!preview && window.cast && cast.framework) {
   const go = () => { if (loaded && introDone) player.play(); };
   player.setMessageInterceptor(cast.framework.messages.MessageType.LOAD, req => {
     const media = req.media || {};
+    dolStop();
     if (media.streamType === 'NONE' || /^image\//.test(media.contentType || '')) return req;
+    // Dolby sound: the TV plays it, or (if it can't) this page decodes it
+    const dolby = req.customData && req.customData.dolby;
+    if (dolby && dolby.url) {
+      const tv = tvDolby(dolby.fam), decode = !tv.can || !!dolby.force;
+      dolTell({ fam: dolby.fam, tv: tv.can, cdt: tv.cdt, mse: tv.mse, force: !!dolby.force, decoding: decode && dolStart(dolby, req.currentTime || 0) });
+      if (decode && !dolby.force && !Dol.said) { Dol.said = true; setTimeout(() => say("this TV can't play dolby sound. i'm decoding it myself."), 9000); }
+    }
     const meta = media.metadata || {}, art = meta.images && meta.images[0] && meta.images[0].url;
     req.autoplay = false; loaded = false; introDone = false;
     startIntro(meta.title || '', art, req.currentTime || 0, media.duration || 0, meta.subtitle || '').then(() => { introDone = true; go(); });
@@ -1123,9 +1297,12 @@ if (!preview && window.cast && cast.framework) {
   player.addEventListener(E.PAUSE, () => { if (introOn) return; peekEl.classList.add('off'); showPause(); });
   player.addEventListener(E.PLAY, () => { if (introOn && introEnd) introEnd(); hideLobby(); clearInterval(interTick); interEnd = 0; });
   player.addEventListener(E.ERROR, () => { if (introEnd) introEnd(); });
-  player.addEventListener(E.MEDIA_FINISHED, () => showEnd());
-  player.addEventListener(E.ABORT, showLobby);
-  player.addEventListener(E.ERROR, () => { showLobby(); play('glitch', true); say('ugh. the TV couldn\'t play that one.'); });
+  player.addEventListener(E.MEDIA_FINISHED, () => { dolStop(); showEnd(); });
+  player.addEventListener(E.ABORT, () => { dolStop(); showLobby(); });
+  [E.PLAYING, E.SEEKED, E.RATE_CHANGE].forEach(t => player.addEventListener(t, () => { if (Dol.on) dolAnchor(); }));
+  [E.PAUSE, E.WAITING].forEach(t => player.addEventListener(t, () => { if (Dol.on) { dolSilence(); Dol.anchor = null; } }));
+  player.addEventListener(E.SEEKING, dolSeek);
+  player.addEventListener(E.ERROR, () => { dolStop(); showLobby(); play('glitch', true); say('ugh. the TV couldn\'t play that one.'); });
   const options = new cast.framework.CastReceiverOptions();
   options.disableIdleTimeout = true;
   options.maxInactivity = 3600;
