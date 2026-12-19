@@ -1131,7 +1131,7 @@ function dolV() {
   const p = castPlayer, st = p ? p.getPlayerState() : '';
   return { t: p ? p.getCurrentTimeSec() : 0, paused: st !== 'PLAYING', rate: (p && p.getPlaybackRate && p.getPlaybackRate()) || 1, ready: st === 'PLAYING' };
 }
-const dolNow = () => { const t = dolV().t; return t > 0 ? t : Dol.from; };
+const dolNow = () => { if (Dol.loading) return Dol.from; const t = dolV().t; return t > 0 ? t : Dol.from; }; // loading: the <video> still has the old movie's time
 function dolStart(d, at) {
   dolStop();
   if (!d || !d.url || !window.WebAssembly || !window.ReadableStream) return false;
@@ -1291,16 +1291,16 @@ if (!preview && window.cast && cast.framework) {
     // Dolby sound: the TV plays it, or (if it can't) this page decodes it
     const dolby = req.customData && req.customData.dolby;
     if (dolby && dolby.url) {
-      const tv = tvDolby(dolby.fam), decode = !tv.can || !!dolby.force;
-      dolTell({ fam: dolby.fam, tv: tv.can, cdt: tv.cdt, mse: tv.mse, force: !!dolby.force, decoding: decode && dolStart(dolby, req.currentTime || 0) });
-      if (decode && !dolby.force && !Dol.said) { Dol.said = true; setTimeout(() => say("this TV can't play dolby sound. i'm decoding it myself."), 9000); }
+      const tv = tvDolby(dolby.fam), decode = !tv.can || !!dolby.force, started = decode && dolStart(dolby, req.currentTime || 0);
+      dolTell({ fam: dolby.fam, tv: tv.can, cdt: tv.cdt, mse: tv.mse, force: !!dolby.force, decoding: started });
+      if (started && !dolby.force && !Dol.said) { Dol.said = true; setTimeout(() => say("this TV can't play dolby sound. i'm decoding it myself."), 9000); }
     }
     const meta = media.metadata || {}, art = meta.images && meta.images[0] && meta.images[0].url;
     req.autoplay = false; loaded = false; introDone = false;
     startIntro(meta.title || '', art, req.currentTime || 0, media.duration || 0, meta.subtitle || '').then(() => { introDone = true; go(); });
     return req;
   });
-  player.addEventListener(E.PLAYER_LOAD_COMPLETE, () => { Dol.loading = false; hideLobby(); loaded = true; go(); });
+  player.addEventListener(E.PLAYER_LOAD_COMPLETE, () => { dolLoaded(); hideLobby(); loaded = true; go(); });
   player.addEventListener(E.PLAYING, () => { if (introOn && introEnd) introEnd(); hideLobby(); });
   castPlayer = player;
   player.addEventListener(E.PAUSE, () => { if (introOn) return; peekEl.classList.add('off'); showPause(); });
@@ -1308,7 +1308,9 @@ if (!preview && window.cast && cast.framework) {
   player.addEventListener(E.ERROR, () => { if (introEnd) introEnd(); });
   player.addEventListener(E.MEDIA_FINISHED, () => { dolStop(); showEnd(); });
   player.addEventListener(E.ABORT, () => { dolStop(); showLobby(); });
-  player.addEventListener(E.PLAYING, () => { Dol.loading = false; });
+  if (E.REQUEST_STOP) player.addEventListener(E.REQUEST_STOP, dolStop);
+  const dolLoaded = () => { if (Dol.on && Dol.loading) { Dol.loading = false; dolSeek(); } }; // a seek during the intro: fetch from there
+  player.addEventListener(E.PLAYING, dolLoaded);
   [E.PLAYING, E.SEEKED, E.RATE_CHANGE].forEach(t => player.addEventListener(t, () => { if (Dol.on) dolAnchor(); }));
   [E.PAUSE, E.WAITING].forEach(t => player.addEventListener(t, () => { if (Dol.on) { dolSilence(); Dol.anchor = null; } }));
   player.addEventListener(E.SEEKING, dolSeek);
