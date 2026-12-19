@@ -1136,10 +1136,17 @@ function dolStart(d, at) {
   dolStop();
   if (!d || !d.url || !window.WebAssembly || !window.ReadableStream) return false;
   try { const ctx = dolCtx(); if (!Dol.out) { Dol.out = ctx.createGain(); Dol.out.connect(ctx.destination); } } catch (e) { return false; }
-  Object.assign(Dol, { on: true, url: d.url, fam: d.fam, mute: !!d.force, decMs: 0, audioS: 0, late: 0 });
+  Object.assign(Dol, { on: true, url: d.url, fam: d.fam, mute: !!d.force, decMs: 0, audioS: 0, late: 0, loading: true, t0: Date.now() });
   if (Dol.mute && Dol.el) Dol.el.muted = true;
   if (dolCtx().state === 'suspended') dolCtx().resume().catch(() => {});
-  dolTimer = setInterval(dolPump, 250);
+  let k = 0;
+  dolTimer = setInterval(() => {
+    dolPump();
+    // test runs (force): a short report to the phone's Cast diary every 5 s for the first minute
+    if (Dol.mute && ++k % 20 === 0 && k <= 240) { const el = Dol.el, v = dolV();
+      dolTell({ dbg: { n: Dol.url.split('/').slice(-2, -1)[0], t: +v.t.toFixed(1), p: v.paused, r: el ? el.readyState : -1, m: el ? el.muted : null,
+        a: !!Dol.anchor, ah: +(Dol.to - dolNow()).toFixed(1), q: Dol.q.filter(b => b.node).length, c: dolCtx().state, l: Dol.late, ld: !!Dol.loading } }); }
+  }, 250);
   dolFetch(at || 0);
   return true;
 }
@@ -1229,7 +1236,9 @@ function dolPush(p) {
 }
 /** Hands the next second or so of sound to Web Audio, on the movie's clock; re-lines up if they drift apart. */
 function dolPump() {
-  if (!Dol.on || !Dol.anchor) return;
+  if (!Dol.on) return;
+  if (Dol.mute && Dol.el && !Dol.el.muted) Dol.el.muted = true;   // the Cast player unmutes on a reload
+  if (!Dol.anchor) { if (!Dol.loading) { const v = dolV(); if (!v.paused && v.ready) dolAnchor(); } return; } // lost the beat (a stutter): pick it up again
   const ctx = dolCtx(), now = ctx.currentTime, v = dolV(), media = Dol.anchor.media + (now - Dol.anchor.ctx) * v.rate;
   if (Math.abs(media - v.t) > DOL_DRIFT) return dolAnchor();
   for (const b of Dol.q) {
@@ -1247,13 +1256,13 @@ function dolPump() {
 function dolAnchor() {
   dolSilence(); Dol.q.forEach(b => { b.done = false; });
   const v = dolV();
-  if (!Dol.on || v.paused || !v.ready) { Dol.anchor = null; return; }
+  if (!Dol.on || Dol.loading || v.paused || !v.ready) { Dol.anchor = null; return; }
   if (dolCtx().state === 'suspended') dolCtx().resume().catch(() => {});
   Dol.anchor = { ctx: dolCtx().currentTime + 0.03, media: v.t + 0.03 * v.rate };
   dolPump();
 }
 function dolSeek() {
-  if (!Dol.on) return;
+  if (!Dol.on || Dol.loading) return;
   dolSilence(); Dol.anchor = null;
   const t = dolV().t;
   // outside what's already here: ask the phone from the new spot
@@ -1291,7 +1300,7 @@ if (!preview && window.cast && cast.framework) {
     startIntro(meta.title || '', art, req.currentTime || 0, media.duration || 0, meta.subtitle || '').then(() => { introDone = true; go(); });
     return req;
   });
-  player.addEventListener(E.PLAYER_LOAD_COMPLETE, () => { hideLobby(); loaded = true; go(); });
+  player.addEventListener(E.PLAYER_LOAD_COMPLETE, () => { Dol.loading = false; hideLobby(); loaded = true; go(); });
   player.addEventListener(E.PLAYING, () => { if (introOn && introEnd) introEnd(); hideLobby(); });
   castPlayer = player;
   player.addEventListener(E.PAUSE, () => { if (introOn) return; peekEl.classList.add('off'); showPause(); });
@@ -1299,6 +1308,7 @@ if (!preview && window.cast && cast.framework) {
   player.addEventListener(E.ERROR, () => { if (introEnd) introEnd(); });
   player.addEventListener(E.MEDIA_FINISHED, () => { dolStop(); showEnd(); });
   player.addEventListener(E.ABORT, () => { dolStop(); showLobby(); });
+  player.addEventListener(E.PLAYING, () => { Dol.loading = false; });
   [E.PLAYING, E.SEEKED, E.RATE_CHANGE].forEach(t => player.addEventListener(t, () => { if (Dol.on) dolAnchor(); }));
   [E.PAUSE, E.WAITING].forEach(t => player.addEventListener(t, () => { if (Dol.on) { dolSilence(); Dol.anchor = null; } }));
   player.addEventListener(E.SEEKING, dolSeek);
