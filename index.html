@@ -1136,14 +1136,14 @@ function dolStart(d, at) {
   dolStop();
   if (!d || !d.url || !window.WebAssembly || !window.ReadableStream) return false;
   try { const ctx = dolCtx(); if (!Dol.out) { Dol.out = ctx.createGain(); Dol.out.connect(ctx.destination); } } catch (e) { return false; }
-  Object.assign(Dol, { on: true, url: d.url, fam: d.fam, mute: !!d.force, decMs: 0, audioS: 0, late: 0, loading: true, t0: Date.now() });
+  Object.assign(Dol, { on: true, url: d.url, fam: d.fam, mute: !!d.force, debug: !!d.debug, decMs: 0, audioS: 0, late: 0, loading: true, t0: Date.now() });
   if (Dol.mute && Dol.el) Dol.el.muted = true;
   if (dolCtx().state === 'suspended') dolCtx().resume().catch(() => {});
   let k = 0;
   dolTimer = setInterval(() => {
     dolPump();
-    // test runs (force): a short report to the phone's Cast diary every 5 s for the first minute
-    if (Dol.mute && ++k % 20 === 0 && k <= 240) { const el = Dol.el, v = dolV();
+    // test runs (debug): a short report to the phone's Cast diary every 5 s for the first minute
+    if (Dol.debug && ++k % 20 === 0 && k <= 240) { const el = Dol.el, v = dolV();
       dolTell({ dbg: { n: Dol.url.split('/').slice(-2, -1)[0], t: +v.t.toFixed(1), p: v.paused, r: el ? el.readyState : -1, m: el ? el.muted : null,
         a: !!Dol.anchor, ah: +(Dol.to - dolNow()).toFixed(1), q: Dol.q.filter(b => b.node).length, c: dolCtx().state, l: Dol.late, ld: !!Dol.loading } }); }
   }, 250);
